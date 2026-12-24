@@ -472,19 +472,30 @@ export class EntityRenderer {
       }
 
       if (e.bossKind === 'vortex_weaver') {
-        vis.shieldMeshes[0].rotation.z += dt * 1.9;
-        vis.shieldMeshes[1].rotation.y -= dt * 1.4;
+        const speedMul = e.phase === 2 ? 1.75 : 1.0;
+        vis.shieldMeshes[0].visible = !e.armorPlatesIntact || e.armorPlatesIntact[0] !== false;
+        vis.shieldMeshes[1].visible = !e.armorPlatesIntact || e.armorPlatesIntact[1] !== false;
+        vis.shieldMeshes[0].rotation.z += dt * 1.9 * speedMul;
+        vis.shieldMeshes[1].rotation.y -= dt * 1.4 * speedMul;
+        if (e.phase >= 2) {
+          vis.coreMat.emissiveIntensity = 2.6 + Math.sin(engine.time * 10) * 0.45;
+        }
       } else if (e.shieldAngles && vis.shieldMeshes.length > 0) {
         vis.shieldMeshes.forEach((m, i) => {
-          m.visible = Boolean(e.shieldAngles && i < e.shieldAngles.length);
+          const intact = !e.armorPlatesIntact || e.armorPlatesIntact[i] !== false;
+          m.visible = intact && Boolean(e.shieldAngles && i < e.shieldAngles.length);
           if (e.shieldAngles && i < e.shieldAngles.length) {
             m.rotation.z = -e.shieldAngles[i] - (e.shieldArcWidth ?? 0.6) * 0.5;
           }
         });
+        if (e.phase >= 2) {
+          vis.coreMat.emissiveIntensity = 2.4 + Math.sin(engine.time * 9) * 0.4;
+        }
       } else if (e.bossKind === 'solaris_core' && !e.shieldAngles) {
         vis.shieldMeshes.forEach((m) => {
           m.visible = false;
         });
+        vis.coreMat.emissiveIntensity = 3.1 + Math.sin(engine.time * 14) * 0.6;
       } else {
         vis.group.rotation.y = e.rotation;
       }

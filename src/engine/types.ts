@@ -129,6 +129,7 @@ export interface Enemy {
   chargeTarget?: Vec2;
   shieldAngles?: number[];
   shieldArcWidth?: number;
+  armorPlatesIntact?: boolean[];
   phase: number;
   hitFlash: number;
   spawnAnim: number;

@@ -149,6 +149,9 @@ export class GameEngine {
   perimeterFlash = 0;
   perimeterFlashColor = '#00F5D4';
   hitStopTimer = 0;
+  slowMoTimer = 0;
+  slowMoDuration = 0.35;
+  timeScale = 1.0;
   chromaticPulse = 0;
   zoomPunch = 0;
   lastFloorImpact = { x: 0, z: 0, age: 99, intensity: 0 };
@@ -327,6 +330,8 @@ export class GameEngine {
     this.pulseCooldownTimer = 0;
     this.trauma = 0;
     this.hitStopTimer = 0;
+    this.slowMoTimer = 0;
+    this.timeScale = 1.0;
     this.earnedStars = 0;
     this.isNewBest = false;
     this.endlessRank = null;
@@ -576,6 +581,12 @@ export class GameEngine {
     this.zoomPunch = Math.max(this.zoomPunch, Math.min(1.4, strength));
   }
 
+  triggerSlowMo(duration = 0.35, minScale = 0.25): void {
+    this.slowMoDuration = Math.max(0.1, duration);
+    this.slowMoTimer = this.slowMoDuration;
+    this.timeScale = Math.max(0.15, Math.min(1, minScale));
+  }
+
   emitPopup(x: number, z: number, text: string, color: string, scale = 1): void {
     this.popups.push({
       id: this.nextEffectId++,
@@ -702,11 +713,21 @@ export class GameEngine {
       return;
     }
 
-    // Hit-stop freeze frame (38ms punch on White-Hot hits)
+    // Hit-stop freeze frame (40ms punch on White-Hot hits)
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       return;
     }
+
+    // Cinematic slow-motion easing (0.25x -> 1.0x over 350ms on boss breaks)
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
+      const t = 1 - this.slowMoTimer / this.slowMoDuration;
+      this.timeScale = 0.25 + 0.75 * (t * t);
+    } else {
+      this.timeScale = 1.0;
+    }
+    const simDt = dt * this.timeScale;
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.pulseCooldownTimer > 0) {
@@ -736,8 +757,18 @@ export class GameEngine {
         onPlayerHit: () => this.handlePlayerHit(),
         emitShockwave: (x, z, r, c, w) => this.emitShockwave(x, z, r, c, w),
         emitPopup: (x, z, t, c, s) => this.emitPopup(x, z, t, c, s),
+        emitShards: (x, z, c, n, s, sc) => this.emitShards(x, z, c, n, s, sc),
+        emitLightFlash: (x, z, c, i, d) => this.emitLightFlash(x, z, c, i, d),
+        onBossPhaseBreak: (_boss, color) => {
+          this.triggerSlowMo(0.35, 0.25);
+          this.triggerChromaticPulse(1.0);
+          this.triggerZoomPunch(0.95);
+          this.trauma = Math.min(1, this.trauma + 0.75);
+          this.perimeterFlash = 0.9;
+          this.perimeterFlashColor = color;
+        },
       },
-      dt
+      simDt
     );
 
     // Projectiles & Deflection Physics
@@ -778,10 +809,13 @@ export class GameEngine {
             this.audio.playBossShatter();
             this.trauma = 1.0;
             this.hitStopTimer = 0.08;
+            this.triggerSlowMo(0.45, 0.22);
             this.perimeterFlash = 1.0;
             this.perimeterFlashColor = '#FFE066';
             this.triggerChromaticPulse(1.25);
             this.triggerZoomPunch(1.1);
+            this.emitShockwave(enemy.x, enemy.z, 15, '#FFE066', 0.5);
+            this.emitShockwave(enemy.x, enemy.z, 9.5, '#FFFDF5', 0.32);
             this.emitSparks(enemy.x, enemy.z, '#FFE066', 48, 22);
           } else {
             this.trauma = Math.min(1, this.trauma + (whiteHot ? 0.36 : 0.16));
@@ -808,7 +842,7 @@ export class GameEngine {
         spawnProjectile: (kind, x, z, vx, vz, friendly, bends) =>
           this.spawnProjectile(kind, x, z, vx, vz, friendly, bends),
       },
-      dt
+      simDt
     );
 
     // Wave progression check

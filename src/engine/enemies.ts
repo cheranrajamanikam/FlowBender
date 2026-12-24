@@ -27,6 +27,22 @@ export interface EnemyAIContext {
   onPlayerHit: () => void;
   emitShockwave: (x: number, z: number, maxRadius: number, color: string, lineWidth?: number) => void;
   emitPopup: (x: number, z: number, text: string, color: string, scale?: number) => void;
+  emitShards: (
+    x: number,
+    z: number,
+    color: string,
+    count?: number,
+    speed?: number,
+    scale?: number
+  ) => void;
+  emitLightFlash: (
+    x: number,
+    z: number,
+    color: string,
+    intensity?: number,
+    duration?: number
+  ) => void;
+  onBossPhaseBreak: (boss: Enemy, color: string) => void;
 }
 
 export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: number): Enemy {
@@ -51,6 +67,7 @@ export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: nu
       chargeDuration: 1.1,
       shieldAngles: [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3],
       shieldArcWidth: 0.72,
+      armorPlatesIntact: [true, true, true],
       phase: 1,
       hitFlash: 0,
       spawnAnim: 0,
@@ -83,6 +100,7 @@ export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: nu
       fireInterval: 1.85 / speedMult,
       chargeTimer: 0,
       chargeDuration: 1.05,
+      armorPlatesIntact: [true, true],
       phase: 1,
       hitFlash: 0,
       spawnAnim: 0,
@@ -117,6 +135,7 @@ export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: nu
       chargeDuration: 1.0,
       shieldAngles: [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5],
       shieldArcWidth: 0.54,
+      armorPlatesIntact: [true, true, true, true],
       phase: 1,
       hitFlash: 0,
       spawnAnim: 0,
@@ -289,8 +308,15 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
     if (boss.phase === 1 && hpRatio < 0.55) {
       boss.phase = 2;
       boss.fireInterval *= 0.8;
+      if (boss.armorPlatesIntact) {
+        boss.armorPlatesIntact[0] = false;
+      }
       ctx.audio.playBossPhase();
       ctx.emitShockwave(boss.x, boss.z, 10, '#00F5D4', 0.35);
+      ctx.emitShockwave(boss.x, boss.z, 6.2, '#FFFDF5', 0.22);
+      ctx.emitShards(boss.x, boss.z, '#00F5D4', 28, 14, 1.35);
+      ctx.emitLightFlash(boss.x, boss.z, '#00F5D4', 44, 0.55);
+      ctx.onBossPhaseBreak(boss, '#00F5D4');
       ctx.emitPopup(boss.x, boss.z, 'PHASE 2 — OVERLOAD', '#00F5D4', 1.4);
       ctx.spawnEscort({ kind: 'homing_turret', x: -13.5, z: -3, fireDelay: 1.4 });
       ctx.spawnEscort({ kind: 'homing_turret', x: 13.5, z: -3, fireDelay: 1.8 });
@@ -338,8 +364,15 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
     if (boss.phase === 1 && hpRatio < 0.5) {
       boss.phase = 2;
       boss.fireInterval *= 0.78;
+      if (boss.armorPlatesIntact) {
+        boss.armorPlatesIntact[0] = false;
+      }
       ctx.audio.playBossPhase();
       ctx.emitShockwave(boss.x, boss.z, 11, '#A855F7', 0.38);
+      ctx.emitShockwave(boss.x, boss.z, 7.0, '#F59E0B', 0.24);
+      ctx.emitShards(boss.x, boss.z, '#A855F7', 30, 15, 1.4);
+      ctx.emitLightFlash(boss.x, boss.z, '#A855F7', 46, 0.58);
+      ctx.onBossPhaseBreak(boss, '#A855F7');
       ctx.emitPopup(boss.x, boss.z, 'PHASE 2 — MAELSTROM', '#A855F7', 1.4);
       ctx.spawnEscort({ kind: 'railgun_drone', x: -14.2, z: -2.5, fireDelay: 1.6 });
     }
@@ -378,8 +411,16 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
   if (boss.phase === 1 && hpRatio < 0.66) {
     boss.phase = 2;
     boss.fireInterval *= 0.85;
+    if (boss.armorPlatesIntact) {
+      boss.armorPlatesIntact[0] = false;
+      boss.armorPlatesIntact[2] = false;
+    }
     ctx.audio.playBossPhase();
     ctx.emitShockwave(boss.x, boss.z, 12, '#FF3B5C', 0.4);
+    ctx.emitShockwave(boss.x, boss.z, 7.5, '#FFE066', 0.25);
+    ctx.emitShards(boss.x, boss.z, '#FFE066', 32, 16, 1.45);
+    ctx.emitLightFlash(boss.x, boss.z, '#FF3B5C', 52, 0.62);
+    ctx.onBossPhaseBreak(boss, '#FF3B5C');
     ctx.emitPopup(boss.x, boss.z, 'PHASE 2 — SOLAR FLARE', '#FFE066', 1.45);
     ctx.spawnEscort({ kind: 'splitter_mine', x: -12, z: -4 });
     ctx.spawnEscort({ kind: 'splitter_mine', x: 12, z: -4 });
@@ -387,8 +428,15 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
     boss.phase = 3;
     boss.fireInterval *= 0.8;
     boss.shieldAngles = undefined; // Exposes overdrive core in final phase
+    if (boss.armorPlatesIntact) {
+      boss.armorPlatesIntact = [false, false, false, false];
+    }
     ctx.audio.playBossPhase();
     ctx.emitShockwave(boss.x, boss.z, 14, '#FFE066', 0.48);
+    ctx.emitShockwave(boss.x, boss.z, 9.0, '#FFFDF5', 0.3);
+    ctx.emitShards(boss.x, boss.z, '#FFE066', 44, 18, 1.6);
+    ctx.emitLightFlash(boss.x, boss.z, '#FFE066', 64, 0.72);
+    ctx.onBossPhaseBreak(boss, '#FFE066');
     ctx.emitPopup(boss.x, boss.z, 'PHASE 3 — SUPERNOVA', '#FFFDF5', 1.6);
   }
 
