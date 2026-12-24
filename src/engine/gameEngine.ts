@@ -488,6 +488,7 @@ export class GameEngine {
       bendCooldown: friendly ? 0.14 : 0,
       turnAccum: 0,
       heading: Math.atan2(vz, vx),
+      bankAngle: 0,
       trail: [{ x, z }],
       pierceCount: bends >= 3 ? 6 : bends === 2 ? 1 : 0,
       hitIds: [],

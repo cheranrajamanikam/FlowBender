@@ -5,7 +5,9 @@ import { Enemy, Projectile } from '../engine/types';
 
 interface ProjectileVisual {
   group: THREE.Group;
+  bodyMesh: THREE.Mesh;
   bodyMat: THREE.MeshStandardMaterial;
+  coreBeamMesh: THREE.Mesh;
   trailGeo: THREE.BufferGeometry;
   trailMesh: THREE.Mesh;
   trailPos: Float32Array;
@@ -16,6 +18,8 @@ interface EnemyVisual {
   group: THREE.Group;
   coreMat: THREE.MeshStandardMaterial;
   shieldMeshes: THREE.Mesh[];
+  warpBeam: THREE.Mesh;
+  chargeRing?: THREE.Mesh;
   laserMesh?: THREE.Mesh;
 }
 
@@ -107,6 +111,21 @@ export class EntityRenderer {
       if (p.kind === 'micro_missile') mesh.scale.setScalar(0.75);
     }
     group.add(mesh);
+
+    // Incandescent White-Hot inner beam core halo (visible at 3+ bends)
+    const coreBeamMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 2.2, 8),
+      new THREE.MeshBasicMaterial({
+        color: '#FFFDF5',
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    coreBeamMesh.rotation.x = Math.PI / 2;
+    coreBeamMesh.visible = false;
+    group.add(coreBeamMesh);
     this.scene.add(group);
 
     // Ribbon trail geometry
@@ -130,7 +149,7 @@ export class EntityRenderer {
     trailMesh.frustumCulled = false;
     this.scene.add(trailMesh);
 
-    return { group, bodyMat, trailGeo, trailMesh, trailPos, trailCol };
+    return { group, bodyMesh: mesh, bodyMat, coreBeamMesh, trailGeo, trailMesh, trailPos, trailCol };
   }
 
   private createEnemyVisual(e: Enemy): EnemyVisual {
@@ -238,7 +257,23 @@ export class EntityRenderer {
       group.add(body);
     }
 
+    // 450ms vertical holographic warp-in beam
+    const warpBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(e.radius * 0.45, e.radius * 0.9, 14, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    warpBeam.position.y = 7;
+    group.add(warpBeam);
+
     let laserMesh: THREE.Mesh | undefined;
+    let chargeRing: THREE.Mesh | undefined;
     if (e.kind === 'railgun_drone' || e.bossKind === 'solaris_core') {
       laserMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.11, 0.06, 1),
@@ -252,10 +287,26 @@ export class EntityRenderer {
       );
       laserMesh.visible = false;
       this.scene.add(laserMesh);
+
+      chargeRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.0, 32),
+        new THREE.MeshBasicMaterial({
+          color: '#FFE066',
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      chargeRing.rotation.x = -Math.PI / 2;
+      chargeRing.position.y = 0.65;
+      chargeRing.visible = false;
+      group.add(chargeRing);
     }
 
     this.scene.add(group);
-    return { group, coreMat, shieldMeshes, laserMesh };
+    return { group, coreMat, shieldMeshes, warpBeam, chargeRing, laserMesh };
   }
 
   update(dt: number, engine: GameEngine): void {
@@ -285,8 +336,17 @@ export class EntityRenderer {
 
       vis.group.position.set(p.x, 0.65, p.z);
       vis.group.rotation.y = -p.heading + Math.PI / 2;
+      vis.bodyMesh.rotation.z = p.kind === 'plasma_ring' ? 0 : p.bankAngle;
 
       const hot = isWhiteHot(p.bends);
+      vis.coreBeamMesh.visible = hot;
+      if (hot) {
+        vis.coreBeamMesh.scale.set(
+          1 + Math.sin(engine.time * 42) * 0.2,
+          1 + Math.sin(engine.time * 42) * 0.2,
+          1.25
+        );
+      }
       const color = new THREE.Color(getBendColor(p.bends));
       vis.bodyMat.emissive.copy(color);
       vis.bodyMat.emissiveIntensity = hot ? 2.8 : p.bends === 2 ? 2.2 : 1.7;
@@ -360,7 +420,32 @@ export class EntityRenderer {
         vis = this.createEnemyVisual(e);
         this.enemyVisuals.set(e.id, vis);
       }
-      vis.group.position.set(e.x, 0, e.z);
+      const recoilOffset = e.recoil * 0.42;
+      vis.group.position.set(
+        e.x - Math.cos(e.recoilAngle) * recoilOffset,
+        0,
+        e.z - Math.sin(e.recoilAngle) * recoilOffset
+      );
+
+      // Warp-in holographic beam & scale-spring overshoot bounce
+      if (e.spawnAnim < 1) {
+        const s = e.spawnAnim;
+        const spring = 1 - Math.pow(1 - s, 3) * Math.cos(s * Math.PI * 1.4);
+        vis.group.scale.setScalar(Math.max(0.05, spring));
+        vis.warpBeam.visible = true;
+        const wm = vis.warpBeam.material as THREE.MeshBasicMaterial;
+        wm.opacity = (1 - s) * 0.72;
+        vis.warpBeam.scale.set(1 - s * 0.5, 1, 1 - s * 0.5);
+      } else {
+        vis.warpBeam.visible = false;
+        if (e.kind === 'splitter_mine' && !e.bossKind) {
+          const distCenter = Math.hypot(e.x, e.z);
+          const pulseFreq = 4 + Math.max(0, 12 - distCenter) * 0.9;
+          vis.group.scale.setScalar(1 + Math.sin(engine.time * pulseFreq) * 0.14);
+        } else {
+          vis.group.scale.setScalar(1);
+        }
+      }
 
       if (e.hitFlash > 0) {
         vis.coreMat.emissive.set('#FFFDF5');
@@ -404,23 +489,36 @@ export class EntityRenderer {
         vis.group.rotation.y = e.rotation;
       }
 
-      // Railgun telegraph laser
+      // Railgun telegraph laser + converging charge ring
       if (vis.laserMesh) {
         if (e.chargeTimer > 0 && e.chargeTarget) {
+          const chargeProgress = Math.max(
+            0,
+            Math.min(1, 1 - e.chargeTimer / Math.max(0.1, e.chargeDuration))
+          );
           vis.laserMesh.visible = true;
           const dx = e.chargeTarget.x - e.x;
           const dz = e.chargeTarget.z - e.z;
           const dist = Math.hypot(dx, dz) + 10;
           const ang = Math.atan2(dz, dx);
-          vis.laserMesh.scale.set(1, 1, dist);
+          const flicker = 0.75 + Math.sin(engine.time * 60) * 0.35;
+          vis.laserMesh.scale.set(0.6 + chargeProgress * 1.3 * flicker, 1, dist);
           vis.laserMesh.position.set(
             e.x + Math.cos(ang) * dist * 0.5,
             0.7,
             e.z + Math.sin(ang) * dist * 0.5
           );
           vis.laserMesh.rotation.y = -ang + Math.PI / 2;
+          const lm = vis.laserMesh.material as THREE.MeshBasicMaterial;
+          lm.opacity = 0.35 + chargeProgress * 0.65 * flicker;
+
+          if (vis.chargeRing) {
+            vis.chargeRing.visible = true;
+            vis.chargeRing.scale.setScalar(2.4 - chargeProgress * 1.65);
+          }
         } else {
           vis.laserMesh.visible = false;
+          if (vis.chargeRing) vis.chargeRing.visible = false;
         }
       }
     }

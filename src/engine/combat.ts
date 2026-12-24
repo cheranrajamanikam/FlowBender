@@ -156,9 +156,10 @@ export function checkEnemyProjectileCollision(
   ctx.emitSparks(proj.x, proj.z, color, whiteHot ? 26 : 12, whiteHot ? 18 : 11);
 
   if (whiteHot) {
-    ctx.onHitStop(0.038, 0.55);
-    ctx.emitShockwave(enemy.x, enemy.z, 5.2, '#FFE066', 0.28);
-    ctx.emitLightFlash(enemy.x, enemy.z, '#FFE066', 36, 0.42);
+    ctx.onHitStop(0.04, 0.58);
+    ctx.emitShockwave(enemy.x, enemy.z, 5.4, '#FFE066', 0.3);
+    ctx.emitShockwave(enemy.x, enemy.z, 3.2, '#FFFDF5', 0.22);
+    ctx.emitLightFlash(enemy.x, enemy.z, '#FFE066', 38, 0.44);
   } else {
     ctx.emitShockwave(enemy.x, enemy.z, 2.4, color, 0.16);
     ctx.emitLightFlash(enemy.x, enemy.z, color, 18, 0.24);
@@ -250,8 +251,9 @@ function triggerBendFeedback(ctx: CombatContext, proj: Projectile): void {
     ctx.emitShockwave(proj.x, proj.z, 2.5, color, 0.16);
   } else if (proj.bends === 3) {
     ctx.emitPopup(proj.x, proj.z, '3× WHITE-HOT!', '#FFFDF5', 1.45);
-    ctx.emitShockwave(proj.x, proj.z, 4.2, '#FFE066', 0.25);
-    ctx.onHitStop(0.038, 0.42);
+    ctx.emitShockwave(proj.x, proj.z, 4.4, '#FFE066', 0.26);
+    ctx.emitShockwave(proj.x, proj.z, 2.8, '#FFFDF5', 0.18);
+    ctx.onHitStop(0.04, 0.46);
   } else {
     ctx.emitPopup(proj.x, proj.z, `${proj.bends}× OVERLOAD!`, '#FFE066', 1.55);
     ctx.emitShockwave(proj.x, proj.z, 4.8, '#FFE066', 0.26);
@@ -393,14 +395,17 @@ export function stepProjectiles(ctx: CombatContext, dt: number): void {
       p.vz *= scale;
     }
 
-    // Advance position & heading
+    // Advance position & heading with smooth roll banking
     p.x += p.vx * dt;
     p.z += p.vz * dt;
     p.heading = Math.atan2(p.vz, p.vx);
+    const turnDelta = normalizeAngle(p.heading - prevHeading);
+    const targetBank = Math.max(-0.85, Math.min(0.85, turnDelta * 9.5));
+    p.bankAngle += (targetBank - p.bankAngle) * Math.min(1, dt * 10);
 
     // Measure bend accumulation when inside strong painted flow
     if (sample.energy > 1.8 && capturedBy === null && p.bendCooldown <= 0) {
-      p.turnAccum += Math.abs(normalizeAngle(p.heading - prevHeading));
+      p.turnAccum += Math.abs(turnDelta);
       if (p.turnAccum >= 0.62) {
         p.turnAccum = 0;
         promoteProjectileBend(p, 1);

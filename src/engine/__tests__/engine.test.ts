@@ -28,6 +28,7 @@ function makeMockProjectile(overrides: Partial<Projectile> = {}): Projectile {
     bendCooldown: 0,
     turnAccum: 0,
     heading: 0,
+    bankAngle: 0,
     trail: [],
     pierceCount: 0,
     hitIds: [],
@@ -126,6 +127,8 @@ describe('Combat 3-curve supercharge & shield piercing', () => {
       onHitStop: () => {},
       emitShockwave: () => {},
       emitSparks: () => {},
+      emitShards: () => {},
+      emitLightFlash: () => {},
       emitPopup: () => {},
       spawnProjectile: () => makeMockProjectile(),
     });

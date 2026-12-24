@@ -96,6 +96,7 @@ export interface Projectile {
   bendCooldown: number;
   turnAccum: number;
   heading: number;
+  bankAngle: number;
   trail: TrailPoint[];
   pierceCount: number;
   hitIds: number[];
@@ -130,6 +131,9 @@ export interface Enemy {
   shieldArcWidth?: number;
   phase: number;
   hitFlash: number;
+  spawnAnim: number;
+  recoil: number;
+  recoilAngle: number;
   rotation: number;
   scoreValue: number;
   age: number;

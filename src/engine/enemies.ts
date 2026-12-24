@@ -53,6 +53,9 @@ export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: nu
       shieldArcWidth: 0.72,
       phase: 1,
       hitFlash: 0,
+      spawnAnim: 0,
+      recoil: 0,
+      recoilAngle: 0,
       rotation: 0,
       scoreValue: 2500,
       age: 0,
@@ -82,6 +85,9 @@ export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: nu
       chargeDuration: 1.05,
       phase: 1,
       hitFlash: 0,
+      spawnAnim: 0,
+      recoil: 0,
+      recoilAngle: 0,
       rotation: 0,
       scoreValue: 3500,
       age: 0,
@@ -113,6 +119,9 @@ export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: nu
       shieldArcWidth: 0.54,
       phase: 1,
       hitFlash: 0,
+      spawnAnim: 0,
+      recoil: 0,
+      recoilAngle: 0,
       rotation: 0,
       scoreValue: 5000,
       age: 0,
@@ -148,9 +157,12 @@ export function createEnemyFromSpawn(id: number, spawn: WaveSpawn, speedMult: nu
     fireTimer: spawn.fireDelay ?? 1.0 + Math.random() * 0.9,
     fireInterval: st.interval / speedMult,
     chargeTimer: 0,
-    chargeDuration: 1.15,
+    chargeDuration: 0.9,
     phase: 1,
     hitFlash: 0,
+    spawnAnim: 0,
+    recoil: 0,
+    recoilAngle: 0,
     rotation: 0,
     scoreValue: st.score,
     age: 0,
@@ -174,6 +186,8 @@ export function stepEnemies(ctx: EnemyAIContext, dt: number): void {
     e.age += dt;
     e.rotation += dt * (e.bossKind ? 0.9 : 1.35);
     if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+    if (e.spawnAnim < 1) e.spawnAnim = Math.min(1, e.spawnAnim + dt / 0.45);
+    if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 5.2);
 
     if (e.bossKind) {
       stepBoss(ctx, e, dt);
@@ -218,6 +232,8 @@ export function stepEnemies(ctx: EnemyAIContext, dt: number): void {
           Math.cos(ang) * slugSpeed,
           Math.sin(ang) * slugSpeed
         );
+        e.recoil = 1;
+        e.recoilAngle = ang;
         e.chargeTarget = undefined;
         e.fireTimer = e.fireInterval;
       }
@@ -236,6 +252,8 @@ export function stepEnemies(ctx: EnemyAIContext, dt: number): void {
           Math.cos(ang) * spd,
           Math.sin(ang) * spd
         );
+        e.recoil = 1;
+        e.recoilAngle = ang;
         e.fireTimer = e.fireInterval;
       } else if (e.kind === 'plasma_emitter') {
         const spd = 5.4 * ctx.enemySpeedMult;
@@ -246,6 +264,8 @@ export function stepEnemies(ctx: EnemyAIContext, dt: number): void {
           Math.cos(ang) * spd,
           Math.sin(ang) * spd
         );
+        e.recoil = 0.85;
+        e.recoilAngle = ang;
         e.fireTimer = e.fireInterval;
       } else if (e.kind === 'railgun_drone') {
         e.chargeTimer = e.chargeDuration;
