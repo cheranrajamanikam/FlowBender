@@ -1,1 +1,86 @@
 @import "tailwindcss";
+
+@theme {
+  --color-abyss: #04060b;
+  --color-obsidian: #080b14;
+  --color-turquoise: #00f5d4;
+  --color-coral: #ff4d2e;
+  --color-violet: #a855f7;
+  --color-whitehot: #ffe066;
+  --color-ivory: #fffdf5;
+  --font-display: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #04060b;
+    color: #f8fafc;
+    font-family: var(--font-display);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+.glass-panel {
+  background: linear-gradient(155deg, rgba(10, 15, 28, 0.72), rgba(5, 8, 16, 0.58));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.glow-turquoise {
+  text-shadow: 0 0 18px rgba(0, 245, 212, 0.55), 0 0 42px rgba(0, 245, 212, 0.25);
+}
+
+.glow-whitehot {
+  text-shadow: 0 0 16px rgba(255, 224, 102, 0.85), 0 0 36px rgba(255, 224, 102, 0.45);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.5s ease-in-out infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2.1s ease-in-out infinite;
+}
