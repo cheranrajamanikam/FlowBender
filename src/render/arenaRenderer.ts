@@ -1,89 +1,118 @@
 import * as THREE from 'three';
 import { GameEngine } from '../engine/gameEngine';
 import { ARENA_HALF_H, ARENA_HALF_W, Vec2 } from '../engine/types';
+import { FieldDataTexture } from './fieldTexture';
 
-function createHexGridTexture(): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 600;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+const FLOOR_VERTEX = `
+varying vec2 vUv;
+varying vec3 vWorldPos;
+void main() {
+  vUv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
 
-  ctx.clearRect(0, 0, w, h);
+const FLOOR_FRAGMENT = `
+uniform sampler2D uFieldTex;
+uniform float uTime;
+uniform vec2 uHalfSize;
+uniform vec3 uPrimaryColor;
+uniform vec3 uAccentColor;
+uniform vec3 uSlabColor;
+uniform vec4 uImpact;       // x, z, intensity, age
+uniform vec4 uVortices[3];  // x, z, radius, active
 
-  // Subtle hex lattice
-  const r = 28;
-  const dx = r * 1.5;
-  const dy = r * Math.sqrt(3);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
-  ctx.lineWidth = 1.25;
+varying vec2 vUv;
+varying vec3 vWorldPos;
 
-  for (let col = -1; col < w / dx + 2; col++) {
-    for (let row = -1; row < h / dy + 2; row++) {
-      const cx = col * dx;
-      const cy = row * dy + (col % 2 === 0 ? 0 : dy * 0.5);
-      ctx.beginPath();
-      for (let k = 0; k < 6; k++) {
-        const ang = (k / 6) * Math.PI * 2;
-        const px = cx + Math.cos(ang) * r;
-        const py = cy + Math.sin(ang) * r;
-        if (k === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.stroke();
+float hexDist(vec2 p) {
+  p = abs(p);
+  float c = dot(p, normalize(vec2(1.0, 1.7320508)));
+  return max(c, p.x);
+}
+
+float hexLine(vec2 p, float scale) {
+  vec2 uv = p * scale;
+  vec2 r = vec2(1.0, 1.7320508);
+  vec2 h = r * 0.5;
+  vec2 a = mod(uv, r) - h;
+  vec2 b = mod(uv - h, r) - h;
+  vec2 gv = length(a) < length(b) ? a : b;
+  float edge = 0.5 - hexDist(gv);
+  return 1.0 - smoothstep(0.025, 0.085, edge);
+}
+
+void main() {
+  vec2 p = vWorldPos.xz;
+  // DataTexture stores z from -halfH to +halfH matching world p.y
+  vec2 fieldUv = clamp((p / (uHalfSize * 2.0)) + 0.5, 0.0, 1.0);
+  vec4 f = texture2D(uFieldTex, fieldUv);
+  float energy = f.b;
+  float vortexE = f.a;
+
+  // Anti-aliased procedural hexagonal micro-grid
+  float hx = hexLine(p, 0.72);
+  float fine = hexLine(p, 1.44);
+
+  // Concentric center core rings
+  float distC = length(p);
+  float cRing1 = exp(-pow(abs(distC - 2.35) * 8.0, 2.0));
+  float cRing2 = exp(-pow(abs(distC - 5.2) * 5.0, 2.0)) * 0.45;
+  float cRing3 = exp(-pow(abs(distC - 9.0) * 3.5, 2.0)) * 0.25;
+
+  // Ambient deep obsidian surface with gentle radial falloff
+  vec3 col = uSlabColor * (0.65 + 0.35 * smoothstep(22.0, 4.0, distC));
+
+  // Subtle base grid + dramatic live force-field illumination
+  float baseHex = hx * 0.16 + fine * 0.04;
+  float activeHex = hx * (pow(energy, 0.85) * 1.45 + vortexE * 1.25);
+  col += uPrimaryColor * (baseHex + activeHex * 0.92);
+  col += vec3(0.66, 0.33, 0.97) * hx * vortexE * 0.95;
+  col += uPrimaryColor * (energy * 0.14);
+
+  // Center rings
+  col += uPrimaryColor * (cRing1 * 0.45 + cRing2 + cRing3);
+
+  // Concentric energy ripples radiating around active vortices
+  for (int i = 0; i < 3; i++) {
+    vec4 v = uVortices[i];
+    if (v.w > 0.5) {
+      float dv = length(p - v.xy);
+      float mask = smoothstep(v.z * 1.6, 0.2, dv);
+      float ripple = sin(dv * 3.6 - uTime * 7.5) * 0.5 + 0.5;
+      col += vec3(0.66, 0.33, 0.97) * pow(ripple, 3.0) * mask * (0.35 + hx * 0.6);
     }
   }
 
-  // Concentric center core rings
-  const midX = w * 0.5;
-  const midY = h * 0.5;
-  [54, 118, 210].forEach((radius, idx) => {
-    ctx.beginPath();
-    ctx.arc(midX, midY, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = idx === 0 ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.16)';
-    ctx.lineWidth = idx === 0 ? 2 : 1.2;
-    ctx.stroke();
-  });
+  // Warm coral flash beneath enemy impact zones
+  if (uImpact.z > 0.01 && uImpact.w < 1.2) {
+    float impFade = max(0.0, 1.0 - uImpact.w / 1.2);
+    float impDist = length(p - uImpact.xy);
+    float impWave = exp(-pow(impDist * 0.28 - uImpact.w * 2.2, 2.0)) * impFade;
+    float impGlow = exp(-impDist * 0.32) * impFade;
+    col += uAccentColor * (impGlow * 0.55 + impWave * (0.55 + hx * 0.8)) * uImpact.z;
+  }
 
-  // Tactical crosshair axes
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(32, midY);
-  ctx.lineTo(w - 32, midY);
-  ctx.moveTo(midX, 24);
-  ctx.lineTo(midX, h - 24);
-  ctx.stroke();
+  // Soft corner / edge vignette blending seamlessly into bevel rim
+  vec2 edgeDist = uHalfSize - abs(p);
+  float edgeGlow = exp(-min(edgeDist.x, edgeDist.y) * 0.95);
+  col += uPrimaryColor * edgeGlow * 0.16;
 
-  // Corner L-brackets
-  const pad = 22;
-  const arm = 36;
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-  ctx.lineWidth = 3;
-  const corners = [
-    [pad, pad, 1, 1],
-    [w - pad, pad, -1, 1],
-    [pad, h - pad, 1, -1],
-    [w - pad, h - pad, -1, -1],
-  ];
-  corners.forEach(([x, y, sx, sy]) => {
-    ctx.beginPath();
-    ctx.moveTo(x + sx * arm, y);
-    ctx.lineTo(x, y);
-    ctx.lineTo(x, y + sy * arm);
-    ctx.stroke();
-  });
+  // Crosshair micro-axis
+  float axis = (exp(-abs(p.x) * 14.0) + exp(-abs(p.y) * 14.0)) * 0.06;
+  col += uPrimaryColor * axis;
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.anisotropy = 4;
-  return tex;
+  gl_FragColor = vec4(col, 0.94);
 }
+`;
 
 export class ArenaRenderer {
   private readonly slabMat: THREE.MeshStandardMaterial;
-  private readonly gridMat: THREE.MeshBasicMaterial;
+  private readonly floorMat: THREE.ShaderMaterial;
+  private readonly floorGeo: THREE.PlaneGeometry;
+  private readonly fieldTex: FieldDataTexture;
   private readonly rimMat: THREE.MeshBasicMaterial;
   private readonly starPoints: THREE.Points;
   private readonly dragGuideGroup = new THREE.Group();
@@ -130,21 +159,34 @@ export class ArenaRenderer {
     const slab = new THREE.Mesh(slabGeo, this.slabMat);
     scene.add(slab);
 
-    // Subtle hex grid overlay
-    const gridTex = createHexGridTexture();
-    const gridGeo = new THREE.PlaneGeometry(ARENA_HALF_W * 2, ARENA_HALF_H * 2);
-    gridGeo.rotateX(-Math.PI / 2);
-    this.gridMat = new THREE.MeshBasicMaterial({
-      map: gridTex,
-      color: '#00F5D4',
+    // Custom GLSL reactive obsidian hex floor driven by live 72x42 DataTexture
+    this.fieldTex = new FieldDataTexture();
+    this.floorGeo = new THREE.PlaneGeometry(ARENA_HALF_W * 2 - 0.12, ARENA_HALF_H * 2 - 0.12);
+    this.floorGeo.rotateX(-Math.PI / 2);
+    this.floorMat = new THREE.ShaderMaterial({
+      vertexShader: FLOOR_VERTEX,
+      fragmentShader: FLOOR_FRAGMENT,
       transparent: true,
-      opacity: 0.46,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+      uniforms: {
+        uFieldTex: { value: this.fieldTex.texture },
+        uTime: { value: 0 },
+        uHalfSize: { value: new THREE.Vector2(ARENA_HALF_W, ARENA_HALF_H) },
+        uPrimaryColor: { value: new THREE.Color('#00F5D4') },
+        uAccentColor: { value: new THREE.Color('#FF4D2E') },
+        uSlabColor: { value: new THREE.Color('#080B14') },
+        uImpact: { value: new THREE.Vector4(0, 0, 0, 99) },
+        uVortices: {
+          value: [
+            new THREE.Vector4(0, 0, 4, 0),
+            new THREE.Vector4(0, 0, 4, 0),
+            new THREE.Vector4(0, 0, 4, 0),
+          ],
+        },
+      },
     });
-    const gridMesh = new THREE.Mesh(gridGeo, this.gridMat);
-    gridMesh.position.y = 0.02;
-    scene.add(gridMesh);
+    const floorMesh = new THREE.Mesh(this.floorGeo, this.floorMat);
+    floorMesh.position.y = 0.025;
+    scene.add(floorMesh);
 
     // Glowing perimeter border frame
     const pts: THREE.Vector3[] = [];
@@ -260,7 +302,37 @@ export class ArenaRenderer {
     const pal = engine.biomePalette;
     const lerp = Math.min(1, dt * 3.0);
     this.slabMat.color.lerp(new THREE.Color(pal.slab), lerp);
-    this.gridMat.color.lerp(new THREE.Color(pal.primary), lerp);
+
+    // Push live vector field texture to GPU shader
+    this.fieldTex.update(engine.field);
+    this.floorMat.uniforms.uTime.value = engine.time;
+    (this.floorMat.uniforms.uPrimaryColor.value as THREE.Color).lerp(
+      new THREE.Color(pal.primary),
+      lerp
+    );
+    (this.floorMat.uniforms.uAccentColor.value as THREE.Color).lerp(
+      new THREE.Color(pal.accent),
+      lerp
+    );
+    (this.floorMat.uniforms.uSlabColor.value as THREE.Color).lerp(
+      new THREE.Color(pal.slab),
+      lerp
+    );
+    (this.floorMat.uniforms.uImpact.value as THREE.Vector4).set(
+      engine.lastFloorImpact.x,
+      engine.lastFloorImpact.z,
+      engine.lastFloorImpact.intensity,
+      engine.lastFloorImpact.age
+    );
+    const vArr = this.floorMat.uniforms.uVortices.value as THREE.Vector4[];
+    for (let i = 0; i < 3; i++) {
+      const v = engine.field.vortices[i];
+      if (v) {
+        vArr[i].set(v.x, v.z, v.radius, 1);
+      } else {
+        vArr[i].set(0, 0, 4, 0);
+      }
+    }
 
     const rimTarget =
       engine.perimeterFlash > 0.05
@@ -289,5 +361,11 @@ export class ArenaRenderer {
       const rad = 2.1 + t * 1.1;
       this.swirlDot.position.set(Math.cos(ang) * rad, 0.14, -2.5 + Math.sin(ang) * rad);
     }
+  }
+
+  dispose(): void {
+    this.fieldTex.dispose();
+    this.floorGeo.dispose();
+    this.floorMat.dispose();
   }
 }

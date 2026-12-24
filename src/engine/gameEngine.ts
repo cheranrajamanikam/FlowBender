@@ -145,6 +145,7 @@ export class GameEngine {
   perimeterFlash = 0;
   perimeterFlashColor = '#00F5D4';
   hitStopTimer = 0;
+  lastFloorImpact = { x: 0, z: 0, age: 99, intensity: 0 };
   time = 0;
   tutorialStep: TutorialStep = 'none';
   earnedStars = 0;
@@ -567,6 +568,7 @@ export class GameEngine {
     this.trauma = Math.min(1, this.trauma + 0.72);
     this.perimeterFlash = 0.95;
     this.perimeterFlashColor = '#FF4D2E';
+    this.lastFloorImpact = { x: 0, z: 0, age: 0, intensity: 1.0 };
     this.audio.playPlayerHit();
     this.emitShockwave(0, 0, 5.2, '#FF4D2E', 0.32);
     this.emitSparks(0, 0, '#FF4D2E', 20, 14);
@@ -644,6 +646,7 @@ export class GameEngine {
     // Trauma & perimeter flash always animate smoothly
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     this.perimeterFlash = Math.max(0, this.perimeterFlash - dt * 2.2);
+    this.lastFloorImpact.age = Math.min(99, this.lastFloorImpact.age + dt);
 
     // Animate shockwaves, sparks & popups even during hit-stop
     this.stepEffects(dt);
@@ -727,6 +730,12 @@ export class GameEngine {
         },
         onPlayerHit: () => this.handlePlayerHit(),
         onEnemyKilled: (enemy, whiteHot) => {
+          this.lastFloorImpact = {
+            x: enemy.x,
+            z: enemy.z,
+            age: 0,
+            intensity: enemy.bossKind ? 1.3 : whiteHot ? 1.0 : 0.7,
+          };
           if (enemy.bossKind) {
             this.audio.playBossShatter();
             this.trauma = 1.0;

@@ -55,6 +55,7 @@ export class RendererController {
   }
 
   dispose(): void {
+    this.arena.dispose();
     this.sceneManager.dispose();
   }
 }
