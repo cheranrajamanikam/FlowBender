@@ -52,8 +52,9 @@ export class EntityRenderer {
       color: '#E0F2FE',
       emissive: '#00F5D4',
       emissiveIntensity: 1.65,
-      roughness: 0.15,
-      metalness: 0.35,
+      roughness: 0.12,
+      metalness: 0.45,
+      envMapIntensity: 1.6,
     });
     this.playerCoreMesh = new THREE.Mesh(coreGeo, coreMat);
     this.playerCoreMesh.position.y = 0.85;
@@ -148,8 +149,9 @@ export class EntityRenderer {
       color: '#1E293B',
       emissive: color,
       emissiveIntensity: e.bossKind ? 1.55 : 1.15,
-      roughness: 0.25,
-      metalness: 0.65,
+      roughness: 0.2,
+      metalness: 0.78,
+      envMapIntensity: 1.45,
     });
 
     if (e.bossKind === 'prism_warden') {

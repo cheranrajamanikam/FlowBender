@@ -123,8 +123,9 @@ export class ArenaRenderer {
 
     this.slabMat = new THREE.MeshStandardMaterial({
       color: '#080B14',
-      roughness: 0.42,
-      metalness: 0.65,
+      roughness: 0.28,
+      metalness: 0.78,
+      envMapIntensity: 1.35,
     });
     const slab = new THREE.Mesh(slabGeo, this.slabMat);
     scene.add(slab);

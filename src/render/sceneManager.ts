@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BiomePalette } from '../engine/types';
+import { createStudioEnvironment } from './studioEnvironment';
 
 export function isWebGLAvailable(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
@@ -27,6 +28,7 @@ export class SceneManager {
   readonly centerLight: THREE.PointLight;
   readonly rimLightA: THREE.DirectionalLight;
   readonly rimLightB: THREE.DirectionalLight;
+  private readonly envRT: THREE.WebGLRenderTarget;
 
   private parallaxTargetX = 0;
   private parallaxTargetZ = 0;
@@ -59,6 +61,10 @@ export class SceneManager {
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
+
+    this.envRT = createStudioEnvironment(this.renderer);
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.88;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -155,6 +161,7 @@ export class SceneManager {
         }
       }
     });
+    this.envRT.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
