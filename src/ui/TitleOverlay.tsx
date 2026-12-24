@@ -18,6 +18,8 @@ interface TitleOverlayProps {
   onStartEndless: () => void;
   onSelectDifficulty: (d: Difficulty) => void;
   onUpdateSettings: (patch: Partial<UserSettings>) => void;
+  onUiHover?: () => void;
+  onUiClick?: () => void;
 }
 
 const DIFF_OPTIONS: { id: Difficulty; label: string; note: string; icon: typeof Shield }[] = [
@@ -33,6 +35,8 @@ export function TitleOverlay({
   onStartEndless,
   onSelectDifficulty,
   onUpdateSettings,
+  onUiHover,
+  onUiClick,
 }: TitleOverlayProps) {
   const [showSettings, setShowSettings] = useState(false);
   const qualities: QualityTier[] = ['ultra', 'balanced', 'eco'];
@@ -167,7 +171,11 @@ export function TitleOverlay({
         <div className="mt-7 flex w-full flex-col gap-3 sm:flex-row">
           <button
             type="button"
-            onClick={onPlay}
+            onMouseEnter={onUiHover}
+            onClick={() => {
+              onUiClick?.();
+              onPlay();
+            }}
             className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#00F5D4] px-7 py-3.5 text-sm font-black uppercase tracking-[0.16em] text-[#04060B] shadow-[0_0_32px_rgba(0,245,212,0.5)] transition hover:scale-[1.02] hover:bg-[#38ffdf] active:scale-[0.99]"
           >
             <Play className="h-4 w-4 fill-current" />
@@ -175,7 +183,11 @@ export function TitleOverlay({
           </button>
           <button
             type="button"
-            onClick={onOpenLevels}
+            onMouseEnter={onUiHover}
+            onClick={() => {
+              onUiClick?.();
+              onOpenLevels();
+            }}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-3.5 text-xs font-bold uppercase tracking-[0.14em] text-white transition hover:border-[#00F5D4]/60 hover:bg-white/10"
           >
             <Grid3X3 className="h-4 w-4 text-[#00F5D4]" />
@@ -183,7 +195,11 @@ export function TitleOverlay({
           </button>
           <button
             type="button"
-            onClick={onStartEndless}
+            onMouseEnter={onUiHover}
+            onClick={() => {
+              onUiClick?.();
+              onStartEndless();
+            }}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#A855F7]/40 bg-[#A855F7]/15 px-5 py-3.5 text-xs font-bold uppercase tracking-[0.14em] text-purple-100 transition hover:border-[#A855F7] hover:bg-[#A855F7]/25"
           >
             <InfinityIcon className="h-4 w-4 text-[#A855F7]" />

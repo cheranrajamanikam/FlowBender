@@ -22,6 +22,7 @@ export function GameViewport({ engine }: GameViewportProps) {
     let lastTapTime = 0;
     let lastTapX = 0;
     let lastTapY = 0;
+    let lastTitleRipple = 0;
     let rafId = 0;
     let lastFrameTime = performance.now();
 
@@ -96,6 +97,9 @@ export function GameViewport({ engine }: GameViewportProps) {
 
       activePointers.set(e.pointerId, { x: worldPt.x, z: worldPt.z });
       engine.setCursorWorld(worldPt.x, worldPt.z);
+      if (engine.phase === 'title') {
+        engine.emitTitleRipple(worldPt.x, worldPt.z, 1.15);
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -114,7 +118,12 @@ export function GameViewport({ engine }: GameViewportProps) {
         // Live interactive ember field on title screen without holding mouse button
         const hoverPrev = activePointers.get(-999);
         if (hoverPrev) {
+          const moveDist = Math.hypot(worldPt.x - hoverPrev.x, worldPt.z - hoverPrev.z);
           engine.pointerDrag(hoverPrev.x, hoverPrev.z, worldPt.x, worldPt.z, nowSec);
+          if (moveDist > 1.2 && nowSec - lastTitleRipple > 0.38) {
+            lastTitleRipple = nowSec;
+            engine.emitTitleRipple(worldPt.x, worldPt.z, 0.72);
+          }
           hoverPrev.x = worldPt.x;
           hoverPrev.z = worldPt.z;
         } else {

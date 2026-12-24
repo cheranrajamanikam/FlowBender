@@ -40,6 +40,8 @@ export class SceneManager {
   private readonly baseCamPos = new THREE.Vector3(0, 27, 13.5);
   private readonly lookTarget = new THREE.Vector3(0, 0, 0.5);
   private shakeTime = 0;
+  private orbitTime = 0;
+  private orbitBlend = 0;
   private width = 1;
   private height = 1;
   private bloomScale = 1;
@@ -121,10 +123,24 @@ export class SceneManager {
     this.parallaxTargetZ = Math.max(-1, Math.min(1, nz));
   }
 
-  updateCamera(dt: number, trauma: number, zoomPunch = 0): void {
+  updateCamera(
+    dt: number,
+    trauma: number,
+    zoomPunch = 0,
+    isTitle = false,
+    reducedMotion = false
+  ): void {
     const damp = Math.min(1, dt * 4.5);
     this.parallaxX += (this.parallaxTargetX - this.parallaxX) * damp;
     this.parallaxZ += (this.parallaxTargetZ - this.parallaxZ) * damp;
+
+    // Gentle orbital figure-8 drift on the live Title Screen
+    const targetOrbit = isTitle && !reducedMotion ? 1 : 0;
+    this.orbitBlend += (targetOrbit - this.orbitBlend) * Math.min(1, dt * 2.2);
+    this.orbitTime += dt * 0.28;
+    const orbitX = Math.sin(this.orbitTime) * 4.2 * this.orbitBlend;
+    const orbitY = Math.sin(this.orbitTime * 0.7) * 1.15 * this.orbitBlend;
+    const orbitZ = Math.cos(this.orbitTime * 0.9) * 2.3 * this.orbitBlend;
 
     this.shakeTime += dt * 42;
     const shakeAmt = trauma * trauma;
@@ -134,14 +150,14 @@ export class SceneManager {
     const shakeRoll = Math.sin(this.shakeTime * 1.29) * 0.024 * shakeAmt;
 
     this.camera.position.set(
-      this.baseCamPos.x + this.parallaxX * 1.15 + shakeX,
-      this.baseCamPos.y + shakeY - zoomPunch * 1.35,
-      this.baseCamPos.z + this.parallaxZ * 0.72 + shakeZ - zoomPunch * 0.65
+      this.baseCamPos.x + this.parallaxX * 1.15 + orbitX + shakeX,
+      this.baseCamPos.y + orbitY + shakeY - zoomPunch * 1.35,
+      this.baseCamPos.z + this.parallaxZ * 0.72 + orbitZ + shakeZ - zoomPunch * 0.65
     );
     this.camera.lookAt(
-      this.lookTarget.x + this.parallaxX * 0.45,
+      this.lookTarget.x + this.parallaxX * 0.45 + orbitX * 0.16,
       this.lookTarget.y,
-      this.lookTarget.z + this.parallaxZ * 0.35
+      this.lookTarget.z + this.parallaxZ * 0.35 + orbitZ * 0.12
     );
     this.camera.rotation.z += shakeRoll;
   }

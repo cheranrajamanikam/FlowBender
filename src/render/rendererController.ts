@@ -64,7 +64,13 @@ export class RendererController {
       settings.reducedMotion || !preset.chromaticEnabled ? 0 : engine.chromaticPulse * 0.014;
 
     this.sceneManager.applyBiomePalette(engine.biomePalette, dt);
-    this.sceneManager.updateCamera(dt, trauma, zoomPunch);
+    this.sceneManager.updateCamera(
+      dt,
+      trauma,
+      zoomPunch,
+      engine.phase === 'title',
+      settings.reducedMotion
+    );
     this.sceneManager.setAberration(aberration);
     this.arena.update(dt, engine);
     this.particles.update(dt, engine);

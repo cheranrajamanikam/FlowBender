@@ -677,6 +677,14 @@ export class GameEngine {
     }
   }
 
+  emitTitleRipple(x: number, z: number, strength = 1.0): void {
+    if (this.phase !== 'title') return;
+    this.field.emitRadialPulse(x, z, 4.4, 14 * strength);
+    this.emitShockwave(x, z, 3.8 + strength * 1.4, '#00F5D4', 0.16);
+    this.lastFloorImpact = { x, z, age: 0, intensity: 0.55 * strength };
+    this.emitLightFlash(x, z, '#00F5D4', 18 * strength, 0.35);
+  }
+
   private handlePlayerHit(): void {
     this.shields = Math.max(0, this.shields - 1);
     this.takenDamageThisLevel = true;
