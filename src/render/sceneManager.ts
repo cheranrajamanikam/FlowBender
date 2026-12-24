@@ -40,10 +40,15 @@ export class SceneManager {
   private readonly baseCamPos = new THREE.Vector3(0, 27, 13.5);
   private readonly lookTarget = new THREE.Vector3(0, 0, 0.5);
   private shakeTime = 0;
+  private width = 1;
+  private height = 1;
+  private bloomScale = 1;
 
   constructor(container: HTMLElement) {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
+    this.width = width;
+    this.height = height;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#04060B');
@@ -145,14 +150,28 @@ export class SceneManager {
     this.postFxPass.uniforms.uAberration.value = amount;
   }
 
+  applyQuality(dprCap: number, bloomScale: number): void {
+    this.bloomScale = bloomScale;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+    this.bloomPass.setSize(
+      Math.max(1, Math.floor(this.width * bloomScale)),
+      Math.max(1, Math.floor(this.height * bloomScale))
+    );
+  }
+
   resize(width: number, height: number): void {
     const w = Math.max(1, width);
     const h = Math.max(1, height);
+    this.width = w;
+    this.height = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
-    this.bloomPass.setSize(w, h);
+    this.bloomPass.setSize(
+      Math.max(1, Math.floor(w * this.bloomScale)),
+      Math.max(1, Math.floor(h * this.bloomScale))
+    );
   }
 
   render(): void {

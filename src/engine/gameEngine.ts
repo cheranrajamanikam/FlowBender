@@ -20,11 +20,13 @@ import {
   LightFlashEvent,
   Projectile,
   ProjectileKind,
+  QualityTier,
   SaveData,
   ShardBurstEvent,
   ShockwaveEvent,
   SparkEvent,
   TutorialStep,
+  UserSettings,
   WaveConfig,
   WaveSpawn,
 } from './types';
@@ -69,6 +71,52 @@ export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
   },
 };
 
+export interface QualityPreset {
+  label: string;
+  dprCap: number;
+  emberCount: number;
+  bloomScale: number;
+  chromaticEnabled: boolean;
+  maxDynamicLights: number;
+}
+
+export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
+  ultra: {
+    label: 'Ultra',
+    dprCap: 2,
+    emberCount: 4500,
+    bloomScale: 1.0,
+    chromaticEnabled: true,
+    maxDynamicLights: 6,
+  },
+  balanced: {
+    label: 'Balanced',
+    dprCap: 1.5,
+    emberCount: 2800,
+    bloomScale: 0.75,
+    chromaticEnabled: true,
+    maxDynamicLights: 4,
+  },
+  eco: {
+    label: 'Eco',
+    dprCap: 1.0,
+    emberCount: 1200,
+    bloomScale: 0.5,
+    chromaticEnabled: false,
+    maxDynamicLights: 2,
+  },
+};
+
+function defaultSettings(): UserSettings {
+  return {
+    quality: 'ultra',
+    reducedMotion: false,
+    highContrast: false,
+    sfxEnabled: true,
+    musicEnabled: true,
+  };
+}
+
 function defaultSave(): SaveData {
   return {
     stars: {},
@@ -77,6 +125,7 @@ function defaultSave(): SaveData {
     endlessLeaderboard: [],
     difficulty: 'arcade',
     muted: false,
+    settings: defaultSettings(),
   };
 }
 
@@ -86,6 +135,17 @@ function loadSave(): SaveData {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return defaultSave();
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const s = parsed.settings;
+    const settings: UserSettings = {
+      quality:
+        s?.quality === 'ultra' || s?.quality === 'balanced' || s?.quality === 'eco'
+          ? s.quality
+          : 'ultra',
+      reducedMotion: Boolean(s?.reducedMotion),
+      highContrast: Boolean(s?.highContrast),
+      sfxEnabled: s?.sfxEnabled !== false,
+      musicEnabled: s?.musicEnabled !== false,
+    };
     return {
       stars: parsed.stars ?? {},
       unlockedLevel: Math.max(1, Math.min(LEVELS.length, parsed.unlockedLevel ?? 1)),
@@ -100,6 +160,7 @@ function loadSave(): SaveData {
           ? parsed.difficulty
           : 'arcade',
       muted: Boolean(parsed.muted),
+      settings,
     };
   } catch {
     return defaultSave();
@@ -179,6 +240,8 @@ export class GameEngine {
     this.save = loadSave();
     this.difficulty = this.save.difficulty;
     this.audio.setMuted(this.save.muted);
+    this.audio.setSfxEnabled(this.save.settings.sfxEnabled);
+    this.audio.setMusicEnabled(this.save.settings.musicEnabled);
     this.maxShields = DIFFICULTY_CONFIGS[this.difficulty].maxShields;
     this.shields = this.maxShields;
   }
@@ -233,6 +296,7 @@ export class GameEngine {
       pulseReady: this.pulseCooldownTimer <= 0,
       pulseCooldownRatio: Math.max(0, Math.min(1, 1 - this.pulseCooldownTimer / cfg.pulseCooldown)),
       muted: this.save.muted,
+      settings: { ...this.save.settings },
       tutorialStep: this.tutorialStep,
       earnedStars: this.earnedStars,
       isNewBest: this.isNewBest,
@@ -256,6 +320,7 @@ export class GameEngine {
         stars: { ...this.save.stars },
         highScores: { ...this.save.highScores },
         endlessLeaderboard: [...this.save.endlessLeaderboard],
+        settings: { ...this.save.settings },
       },
     };
   }
@@ -385,6 +450,14 @@ export class GameEngine {
     const next = !this.save.muted;
     this.save.muted = next;
     this.audio.setMuted(next);
+    persistSave(this.save);
+    this.emitSnapshot();
+  }
+
+  updateSettings(patch: Partial<UserSettings>): void {
+    this.save.settings = { ...this.save.settings, ...patch };
+    this.audio.setSfxEnabled(this.save.settings.sfxEnabled);
+    this.audio.setMusicEnabled(this.save.settings.musicEnabled);
     persistSave(this.save);
     this.emitSnapshot();
   }

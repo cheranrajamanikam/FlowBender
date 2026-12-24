@@ -339,6 +339,7 @@ export class EntityRenderer {
       vis.bodyMesh.rotation.z = p.kind === 'plasma_ring' ? 0 : p.bankAngle;
 
       const hot = isWhiteHot(p.bends);
+      const highContrast = engine.save.settings.highContrast;
       vis.coreBeamMesh.visible = hot;
       if (hot) {
         vis.coreBeamMesh.scale.set(
@@ -347,17 +348,28 @@ export class EntityRenderer {
           1.25
         );
       }
-      const color = new THREE.Color(getBendColor(p.bends));
+      const hex = highContrast
+        ? p.bends <= 0
+          ? '#FF2200'
+          : p.bends === 1
+            ? '#00FFE5'
+            : p.bends === 2
+              ? '#D946EF'
+              : '#FFFF55'
+        : getBendColor(p.bends);
+      const color = new THREE.Color(hex);
       vis.bodyMat.emissive.copy(color);
-      vis.bodyMat.emissiveIntensity = hot ? 2.8 : p.bends === 2 ? 2.2 : 1.7;
+      vis.bodyMat.emissiveIntensity =
+        (hot ? 2.8 : p.bends === 2 ? 2.2 : 1.7) * (highContrast ? 1.35 : 1.0);
 
+      const hcScale = highContrast ? 1.22 : 1.0;
       if (p.kind === 'plasma_ring') {
-        const s = p.radius / 0.62;
+        const s = (p.radius / 0.62) * hcScale;
         vis.group.scale.set(s, 1, s);
       } else if (hot) {
-        vis.group.scale.setScalar(1.38);
+        vis.group.scale.setScalar(1.38 * hcScale);
       } else {
-        vis.group.scale.setScalar(1);
+        vis.group.scale.setScalar(hcScale);
       }
 
       // Update dynamic trail ribbon

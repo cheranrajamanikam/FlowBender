@@ -67,6 +67,7 @@ export default function App() {
           onOpenLevels={() => setShowLevelSelect(true)}
           onStartEndless={() => engine.startEndless()}
           onSelectDifficulty={(d) => engine.setDifficulty(d)}
+          onUpdateSettings={(patch) => engine.updateSettings(patch)}
         />
       )}
 
@@ -78,6 +79,7 @@ export default function App() {
             onTogglePause={() => engine.togglePause()}
             onRestart={() => engine.restart()}
             onTriggerPulse={() => engine.triggerPulse()}
+            onUpdateSettings={(patch) => engine.updateSettings(patch)}
             onUiHover={() => engine.audio.playUiHover()}
             onUiClick={() => engine.audio.playUiClick()}
           />
@@ -92,6 +94,7 @@ export default function App() {
           onRestart={() => engine.restart()}
           onHome={() => engine.startTitle()}
           onSelectDifficulty={(d) => engine.setDifficulty(d)}
+          onUpdateSettings={(patch) => engine.updateSettings(patch)}
         />
       )}
 

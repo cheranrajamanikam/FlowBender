@@ -1,5 +1,15 @@
-import { Flame, Grid3X3, Infinity as InfinityIcon, Play, Shield, Sparkles, Zap } from 'lucide-react';
-import { Difficulty, HudSnapshot } from '../engine/types';
+import { useState } from 'react';
+import {
+  Flame,
+  Grid3X3,
+  Infinity as InfinityIcon,
+  Play,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
+import { Difficulty, HudSnapshot, QualityTier, UserSettings } from '../engine/types';
 
 interface TitleOverlayProps {
   snapshot: HudSnapshot;
@@ -7,6 +17,7 @@ interface TitleOverlayProps {
   onOpenLevels: () => void;
   onStartEndless: () => void;
   onSelectDifficulty: (d: Difficulty) => void;
+  onUpdateSettings: (patch: Partial<UserSettings>) => void;
 }
 
 const DIFF_OPTIONS: { id: Difficulty; label: string; note: string; icon: typeof Shield }[] = [
@@ -21,15 +32,97 @@ export function TitleOverlay({
   onOpenLevels,
   onStartEndless,
   onSelectDifficulty,
+  onUpdateSettings,
 }: TitleOverlayProps) {
+  const [showSettings, setShowSettings] = useState(false);
+  const qualities: QualityTier[] = ['ultra', 'balanced', 'eco'];
+
   return (
     <div className="pointer-events-none fixed inset-0 flex flex-col items-center justify-between p-6 md:p-10">
       <div className="flex w-full items-center justify-between">
         <div className="glass-panel rounded-full px-4 py-1.5 text-[11px] font-mono uppercase tracking-[0.22em] text-[#00F5D4]/90">
           3D Fluid Deflection Arcade
         </div>
-        <div className="glass-panel rounded-full px-4 py-1.5 text-[11px] font-mono text-slate-300">
-          Move cursor to swirl embers
+        <div className="pointer-events-auto relative flex items-center gap-2">
+          <div className="glass-panel hidden rounded-full px-4 py-1.5 text-[11px] font-mono text-slate-300 sm:block">
+            Move cursor to swirl embers
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSettings((v) => !v)}
+            aria-label="Open graphics and accessibility settings"
+            className="glass-panel inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider text-slate-200 transition hover:border-[#00F5D4]/60"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#00F5D4]" />
+            {snapshot.settings.quality}
+          </button>
+          {showSettings && (
+            <div className="glass-panel absolute top-11 right-0 z-30 w-64 rounded-2xl p-4 text-left">
+              <div className="mb-2 text-[10px] font-mono uppercase tracking-[0.18em] text-slate-400">
+                Graphics Quality
+              </div>
+              <div className="flex gap-1.5">
+                {qualities.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => onUpdateSettings({ quality: q })}
+                    className={`flex-1 cursor-pointer rounded-full border py-1 text-[11px] font-bold capitalize transition ${
+                      snapshot.settings.quality === q
+                        ? 'border-[#A855F7] bg-[#A855F7]/25 text-white'
+                        : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 space-y-1.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({ reducedMotion: !snapshot.settings.reducedMotion })
+                  }
+                  className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-slate-200 hover:bg-white/10"
+                >
+                  <span>Reduced Motion</span>
+                  <span className={snapshot.settings.reducedMotion ? 'text-[#00F5D4]' : 'text-slate-500'}>
+                    {snapshot.settings.reducedMotion ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({ highContrast: !snapshot.settings.highContrast })
+                  }
+                  className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-slate-200 hover:bg-white/10"
+                >
+                  <span>High-Contrast Shots</span>
+                  <span className={snapshot.settings.highContrast ? 'text-[#FFE066]' : 'text-slate-500'}>
+                    {snapshot.settings.highContrast ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ sfxEnabled: !snapshot.settings.sfxEnabled })}
+                    className="flex-1 cursor-pointer rounded-xl border border-white/10 bg-white/5 py-1.5 font-semibold text-slate-200 hover:bg-white/10"
+                  >
+                    SFX {snapshot.settings.sfxEnabled ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ musicEnabled: !snapshot.settings.musicEnabled })
+                    }
+                    className="flex-1 cursor-pointer rounded-xl border border-white/10 bg-white/5 py-1.5 font-semibold text-slate-200 hover:bg-white/10"
+                  >
+                    Music {snapshot.settings.musicEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

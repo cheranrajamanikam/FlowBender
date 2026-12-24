@@ -10,7 +10,16 @@ export interface Vec2 {
 }
 
 export type Difficulty = 'chill' | 'arcade' | 'overdrive';
+export type QualityTier = 'ultra' | 'balanced' | 'eco';
 export type GameMode = 'campaign' | 'endless';
+
+export interface UserSettings {
+  quality: QualityTier;
+  reducedMotion: boolean;
+  highContrast: boolean;
+  sfxEnabled: boolean;
+  musicEnabled: boolean;
+}
 export type GamePhase = 'title' | 'playing' | 'paused' | 'victory' | 'gameover';
 export type BiomeId = 'obsidian_reef' | 'ultraviolet_forge' | 'solar_zenith';
 export type TutorialStep = 'none' | 'drag' | 'swirl' | 'done';
@@ -233,6 +242,7 @@ export interface SaveData {
   endlessLeaderboard: EndlessEntry[];
   difficulty: Difficulty;
   muted: boolean;
+  settings: UserSettings;
 }
 
 export interface HudSnapshot {
@@ -257,6 +267,7 @@ export interface HudSnapshot {
   pulseReady: boolean;
   pulseCooldownRatio: number;
   muted: boolean;
+  settings: UserSettings;
   tutorialStep: TutorialStep;
   earnedStars: number;
   isNewBest: boolean;

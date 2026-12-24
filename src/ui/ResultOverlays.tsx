@@ -1,6 +1,6 @@
 import { ArrowRight, Grid3X3, Home, Play, RotateCcw, Star, Trophy } from 'lucide-react';
 import { LEVELS } from '../engine/levels';
-import { Difficulty, HudSnapshot } from '../engine/types';
+import { Difficulty, HudSnapshot, QualityTier, UserSettings } from '../engine/types';
 
 interface VictoryOverlayProps {
   snapshot: HudSnapshot;
@@ -177,6 +177,7 @@ interface PauseOverlayProps {
   onRestart: () => void;
   onHome: () => void;
   onSelectDifficulty: (d: Difficulty) => void;
+  onUpdateSettings: (patch: Partial<UserSettings>) => void;
 }
 
 export function PauseOverlay({
@@ -185,11 +186,17 @@ export function PauseOverlay({
   onRestart,
   onHome,
   onSelectDifficulty,
+  onUpdateSettings,
 }: PauseOverlayProps) {
   const diffs: { id: Difficulty; label: string }[] = [
     { id: 'chill', label: 'Chill Flow' },
     { id: 'arcade', label: 'Arcade' },
     { id: 'overdrive', label: 'Overdrive' },
+  ];
+  const qualities: { id: QualityTier; label: string }[] = [
+    { id: 'ultra', label: 'Ultra' },
+    { id: 'balanced', label: 'Balanced' },
+    { id: 'eco', label: 'Eco' },
   ];
 
   return (
@@ -212,6 +219,80 @@ export function PauseOverlay({
               {d.label}
             </button>
           ))}
+        </div>
+
+        {/* Graphics Quality Tier */}
+        <div className="mt-4 w-full rounded-2xl border border-white/10 bg-black/25 p-3">
+          <div className="mb-2 text-[10px] font-mono uppercase tracking-[0.18em] text-slate-400">
+            Graphics Tier
+          </div>
+          <div className="flex justify-center gap-1.5">
+            {qualities.map((q) => (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => onUpdateSettings({ quality: q.id })}
+                className={`flex-1 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                  snapshot.settings.quality === q.id
+                    ? 'border-[#A855F7] bg-[#A855F7]/25 text-white'
+                    : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+                }`}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-1.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ reducedMotion: !snapshot.settings.reducedMotion })
+              }
+              className={`cursor-pointer rounded-xl border px-2 py-1.5 font-semibold transition ${
+                snapshot.settings.reducedMotion
+                  ? 'border-[#00F5D4]/70 bg-[#00F5D4]/20 text-[#00F5D4]'
+                  : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+              }`}
+            >
+              Reduced Motion
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ highContrast: !snapshot.settings.highContrast })
+              }
+              className={`cursor-pointer rounded-xl border px-2 py-1.5 font-semibold transition ${
+                snapshot.settings.highContrast
+                  ? 'border-[#FFE066]/70 bg-[#FFE066]/20 text-[#FFE066]'
+                  : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+              }`}
+            >
+              High-Contrast
+            </button>
+            <button
+              type="button"
+              onClick={() => onUpdateSettings({ sfxEnabled: !snapshot.settings.sfxEnabled })}
+              className={`cursor-pointer rounded-xl border px-2 py-1.5 font-semibold transition ${
+                snapshot.settings.sfxEnabled
+                  ? 'border-[#00F5D4]/50 bg-[#00F5D4]/15 text-white'
+                  : 'border-white/10 bg-white/5 text-slate-500'
+              }`}
+            >
+              SFX: {snapshot.settings.sfxEnabled ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onUpdateSettings({ musicEnabled: !snapshot.settings.musicEnabled })}
+              className={`cursor-pointer rounded-xl border px-2 py-1.5 font-semibold transition ${
+                snapshot.settings.musicEnabled
+                  ? 'border-[#A855F7]/60 bg-[#A855F7]/15 text-white'
+                  : 'border-white/10 bg-white/5 text-slate-500'
+              }`}
+            >
+              Music: {snapshot.settings.musicEnabled ? 'ON' : 'OFF'}
+            </button>
+          </div>
         </div>
 
         <div className="mt-6 flex w-full flex-col gap-2.5">

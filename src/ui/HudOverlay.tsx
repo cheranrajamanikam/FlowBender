@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Radio, RotateCcw, Shield, Volume2, VolumeX } from 'lucide-react';
-import { HudSnapshot } from '../engine/types';
+import { Music, Pause, Radio, RotateCcw, Shield, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { HudSnapshot, UserSettings } from '../engine/types';
 
 interface HudOverlayProps {
   snapshot: HudSnapshot;
@@ -8,6 +8,7 @@ interface HudOverlayProps {
   onTogglePause: () => void;
   onRestart: () => void;
   onTriggerPulse: () => void;
+  onUpdateSettings: (patch: Partial<UserSettings>) => void;
   onUiHover?: () => void;
   onUiClick?: () => void;
 }
@@ -18,6 +19,7 @@ export function HudOverlay({
   onTogglePause,
   onRestart,
   onTriggerPulse,
+  onUpdateSettings,
   onUiHover,
   onUiClick,
 }: HudOverlayProps) {
@@ -236,6 +238,37 @@ export function HudOverlay({
           >
             {snapshot.muted ? <VolumeX className="h-4 w-4 text-rose-400" /> : <Volume2 className="h-4 w-4" />}
           </button>
+          <button
+            type="button"
+            onMouseEnter={onUiHover}
+            onClick={() => {
+              onUiClick?.();
+              onUpdateSettings({ sfxEnabled: !snapshot.settings.sfxEnabled });
+            }}
+            aria-label="Toggle SFX"
+            title="Toggle SFX"
+            className={`cursor-pointer rounded-full p-2 transition hover:bg-white/10 ${
+              snapshot.settings.sfxEnabled ? 'text-[#00F5D4]' : 'text-slate-600'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onMouseEnter={onUiHover}
+            onClick={() => {
+              onUiClick?.();
+              onUpdateSettings({ musicEnabled: !snapshot.settings.musicEnabled });
+            }}
+            aria-label="Toggle music"
+            title="Toggle music"
+            className={`cursor-pointer rounded-full p-2 transition hover:bg-white/10 ${
+              snapshot.settings.musicEnabled ? 'text-[#A855F7]' : 'text-slate-600'
+            }`}
+          >
+            <Music className="h-4 w-4" />
+          </button>
+          <div className="mx-0.5 h-4 w-px bg-white/15" />
           <button
             type="button"
             onMouseEnter={onUiHover}

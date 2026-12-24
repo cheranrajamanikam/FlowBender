@@ -1,5 +1,5 @@
-import { GameEngine } from '../engine/gameEngine';
-import { Vec2 } from '../engine/types';
+import { GameEngine, QUALITY_PRESETS } from '../engine/gameEngine';
+import { QualityTier, Vec2 } from '../engine/types';
 import { ArenaRenderer } from './arenaRenderer';
 import { DestructionShardSystem } from './destructionShards';
 import { DiegeticCoreRing } from './diegeticCoreRing';
@@ -20,6 +20,7 @@ export class RendererController {
   private readonly effects: EffectsRenderer;
   private width: number;
   private height: number;
+  private appliedQuality: QualityTier | null = null;
 
   constructor(container: HTMLElement) {
     this.width = Math.max(1, container.clientWidth);
@@ -48,9 +49,23 @@ export class RendererController {
   }
 
   render(dt: number, engine: GameEngine): ScreenPopup[] {
+    const settings = engine.save.settings;
+    const preset = QUALITY_PRESETS[settings.quality];
+    if (this.appliedQuality !== settings.quality) {
+      this.appliedQuality = settings.quality;
+      this.sceneManager.applyQuality(preset.dprCap, preset.bloomScale);
+      this.particles.setEmberCount(preset.emberCount);
+      this.lightPool.setMaxActiveLights(preset.maxDynamicLights);
+    }
+
+    const trauma = settings.reducedMotion ? 0 : engine.trauma;
+    const zoomPunch = settings.reducedMotion ? 0 : engine.zoomPunch;
+    const aberration =
+      settings.reducedMotion || !preset.chromaticEnabled ? 0 : engine.chromaticPulse * 0.014;
+
     this.sceneManager.applyBiomePalette(engine.biomePalette, dt);
-    this.sceneManager.updateCamera(dt, engine.trauma, engine.zoomPunch);
-    this.sceneManager.setAberration(engine.chromaticPulse * 0.014);
+    this.sceneManager.updateCamera(dt, trauma, zoomPunch);
+    this.sceneManager.setAberration(aberration);
     this.arena.update(dt, engine);
     this.particles.update(dt, engine);
     this.shards.update(dt, engine);
