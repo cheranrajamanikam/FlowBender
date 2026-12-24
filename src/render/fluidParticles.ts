@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GameEngine } from '../engine/gameEngine';
 import { ARENA_HALF_H, ARENA_HALF_W } from '../engine/types';
+import { createVortexAccretionMaterial } from './vortexShader';
 
 const EMBER_COUNT = 3600;
 const MAX_RIBBON_VERTS = 4096;
@@ -72,8 +73,8 @@ export class FluidParticleSystem {
   private readonly ribbonMat: THREE.ShaderMaterial;
 
   private readonly vortexGroup = new THREE.Group();
-  private readonly vortexMeshes = new Map<number, THREE.Group>();
-  private readonly counterMeshes = new Map<number, THREE.Group>();
+  private readonly vortexMeshes = new Map<number, { group: THREE.Group; mat: THREE.ShaderMaterial }>();
+  private readonly counterMeshes = new Map<number, { group: THREE.Group; mat: THREE.ShaderMaterial }>();
 
   private readonly sampleOut = { vx: 0, vz: 0, energy: 0, vortex: 0 };
 
@@ -142,60 +143,69 @@ export class FluidParticleSystem {
     scene.add(this.vortexGroup);
   }
 
-  private createSwirlVisual(colorHex: string, outerRadius: number): THREE.Group {
+  private createSwirlVisual(
+    coreHex: string,
+    outerHex: string,
+    outerRadius: number,
+    spin: 1 | -1
+  ): { group: THREE.Group; mat: THREE.ShaderMaterial } {
     const group = new THREE.Group();
-    const ring1 = new THREE.Mesh(
-      new THREE.RingGeometry(outerRadius * 0.42, outerRadius * 0.56, 40),
-      new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.55,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    ring1.rotation.x = -Math.PI / 2;
+    const mat = createVortexAccretionMaterial(coreHex, outerHex, spin);
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(outerRadius * 2.15, outerRadius * 2.15), mat);
+    disc.rotation.x = -Math.PI / 2;
+    group.add(disc);
 
-    const ring2 = new THREE.Mesh(
-      new THREE.RingGeometry(outerRadius * 0.78, outerRadius * 0.92, 48),
-      new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.35,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    ring2.rotation.x = -Math.PI / 2;
-
-    // Spiral arms inside vortex
-    for (let arm = 0; arm < 3; arm++) {
-      const pts: THREE.Vector3[] = [];
-      const baseAng = (arm / 3) * Math.PI * 2;
-      for (let s = 0; s <= 16; s++) {
-        const t = s / 16;
-        const ang = baseAng + t * 2.1;
-        const r = outerRadius * (0.14 + t * 0.76);
-        pts.push(new THREE.Vector3(Math.cos(ang) * r, 0.08, Math.sin(ang) * r));
+    // Two counter-rotating elevated 3D energy arc rings
+    for (let r = 0; r < 2; r++) {
+      const rad = outerRadius * (r === 0 ? 0.56 : 0.86);
+      const arcGroup = new THREE.Group();
+      arcGroup.name = r === 0 ? 'arcInner' : 'arcOuter';
+      for (let k = 0; k < 2; k++) {
+        const arc = new THREE.Mesh(
+          new THREE.TorusGeometry(rad, 0.055, 8, 28, Math.PI * 0.65),
+          new THREE.MeshBasicMaterial({
+            color: r === 0 ? coreHex : outerHex,
+            transparent: true,
+            opacity: r === 0 ? 0.78 : 0.55,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        arc.rotation.x = Math.PI / 2;
+        arc.rotation.z = k * Math.PI;
+        arc.position.y = r === 0 ? 0.24 : 0.42;
+        arcGroup.add(arc);
       }
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const armMesh = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 18, 0.065, 6, false),
-        new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.68,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      group.add(armMesh);
+      group.add(arcGroup);
     }
 
-    group.add(ring1, ring2);
-    return group;
+    // Inner event-horizon vertical singularity core halo
+    const halo = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.48, 1.35, 20, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: coreHex,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    halo.position.y = 0.68;
+    group.add(halo);
+
+    return { group, mat };
+  }
+
+  private disposeSwirlVisual(entry: { group: THREE.Group; mat: THREE.ShaderMaterial }): void {
+    entry.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material.dispose();
+      }
+    });
+    this.vortexGroup.remove(entry.group);
   }
 
   update(dt: number, engine: GameEngine): void {
@@ -333,24 +343,30 @@ export class FluidParticleSystem {
     (this.ribbonGeo.getAttribute('aUv') as THREE.BufferAttribute).needsUpdate = true;
     (this.ribbonGeo.getAttribute('aLife') as THREE.BufferAttribute).needsUpdate = true;
 
-    // 3. Sync Vortex & Counter-Current visuals
+    // 3. Sync Vortex & Counter-Current accretion discs
     const liveVortexIds = new Set<number>();
     for (const v of engine.field.vortices) {
       liveVortexIds.add(v.id);
-      let g = this.vortexMeshes.get(v.id);
-      if (!g) {
-        g = this.createSwirlVisual('#A855F7', v.radius);
-        this.vortexGroup.add(g);
-        this.vortexMeshes.set(v.id, g);
+      let entry = this.vortexMeshes.get(v.id);
+      if (!entry) {
+        entry = this.createSwirlVisual('#00F5D4', '#A855F7', v.radius, v.spin);
+        this.vortexGroup.add(entry.group);
+        this.vortexMeshes.set(v.id, entry);
       }
       const fade = v.age > v.duration - 0.5 ? (v.duration - v.age) / 0.5 : 1;
-      g.position.set(v.x, 0.08, v.z);
-      g.rotation.y = -v.rotation;
-      g.scale.setScalar(0.85 + Math.sin(engine.time * 6) * 0.04 * fade);
+      entry.mat.uniforms.uTime.value = t;
+      entry.mat.uniforms.uSpin.value = v.spin;
+      entry.mat.uniforms.uFade.value = Math.max(0, fade);
+      entry.group.position.set(v.x, 0.08, v.z);
+      const inner = entry.group.getObjectByName('arcInner');
+      const outer = entry.group.getObjectByName('arcOuter');
+      if (inner) inner.rotation.y = -v.rotation * 1.3;
+      if (outer) outer.rotation.y = v.rotation * 0.85;
+      entry.group.scale.setScalar(0.92 + Math.sin(t * 6) * 0.03 * fade);
     }
-    for (const [id, g] of this.vortexMeshes) {
+    for (const [id, entry] of this.vortexMeshes) {
       if (!liveVortexIds.has(id)) {
-        this.vortexGroup.remove(g);
+        this.disposeSwirlVisual(entry);
         this.vortexMeshes.delete(id);
       }
     }
@@ -358,24 +374,35 @@ export class FluidParticleSystem {
     const liveCounterIds = new Set<number>();
     for (const cc of engine.field.counterCurrents) {
       liveCounterIds.add(cc.id);
-      let g = this.counterMeshes.get(cc.id);
-      if (!g) {
-        g = this.createSwirlVisual('#FF3B5C', cc.radius);
-        this.vortexGroup.add(g);
-        this.counterMeshes.set(cc.id, g);
+      let entry = this.counterMeshes.get(cc.id);
+      if (!entry) {
+        entry = this.createSwirlVisual('#FFE066', '#FF3B5C', cc.radius, cc.spin);
+        this.vortexGroup.add(entry.group);
+        this.counterMeshes.set(cc.id, entry);
       }
-      g.position.set(cc.x, 0.07, cc.z);
-      g.rotation.y = -cc.rotation;
+      const fade = cc.age > cc.duration - 0.6 ? (cc.duration - cc.age) / 0.6 : 1;
+      entry.mat.uniforms.uTime.value = t;
+      entry.mat.uniforms.uSpin.value = cc.spin;
+      entry.mat.uniforms.uFade.value = Math.max(0, fade);
+      entry.group.position.set(cc.x, 0.07, cc.z);
+      const inner = entry.group.getObjectByName('arcInner');
+      const outer = entry.group.getObjectByName('arcOuter');
+      if (inner) inner.rotation.y = -cc.rotation * 1.1;
+      if (outer) outer.rotation.y = cc.rotation * 0.7;
     }
-    for (const [id, g] of this.counterMeshes) {
+    for (const [id, entry] of this.counterMeshes) {
       if (!liveCounterIds.has(id)) {
-        this.vortexGroup.remove(g);
+        this.disposeSwirlVisual(entry);
         this.counterMeshes.delete(id);
       }
     }
   }
 
   dispose(): void {
+    this.vortexMeshes.forEach((e) => this.disposeSwirlVisual(e));
+    this.vortexMeshes.clear();
+    this.counterMeshes.forEach((e) => this.disposeSwirlVisual(e));
+    this.counterMeshes.clear();
     this.geometry.dispose();
     this.ribbonGeo.dispose();
     this.ribbonMat.dispose();
