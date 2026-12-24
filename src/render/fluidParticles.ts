@@ -26,6 +26,37 @@ void main() {
 }
 `;
 
+const RIBBON_VERTEX = `
+attribute vec2 aUv;
+attribute vec2 aLife;
+varying vec2 vUv;
+varying vec2 vLife;
+void main() {
+  vUv = aUv;
+  vLife = aLife;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const RIBBON_FRAGMENT = `
+uniform float uTime;
+uniform vec3 uCoreColor;
+uniform vec3 uEdgeColor;
+varying vec2 vUv;
+varying vec2 vLife;
+void main() {
+  float across = abs(vUv.y - 0.5) * 2.0;
+  float body = pow(max(0.0, 1.0 - across), 1.45);
+  float core = exp(-across * across * 9.0);
+  // Animated directional chevrons flowing forward along ribbon length
+  float chevronPhase = fract(vUv.x * 0.55 - uTime * 3.6 - across * 0.42);
+  float chevron = smoothstep(0.0, 0.22, chevronPhase) * (1.0 - smoothstep(0.28, 0.65, chevronPhase));
+  float alpha = (body * 0.55 + core * 0.65 + chevron * body * 0.85) * vLife.x * (0.45 + vLife.y * 0.55);
+  vec3 col = mix(uEdgeColor, uCoreColor, core * 0.8 + chevron * 0.55);
+  gl_FragColor = vec4(col * (1.1 + chevron * 0.65), alpha * 0.88);
+}
+`;
+
 export class FluidParticleSystem {
   private readonly positions: Float32Array;
   private readonly colors: Float32Array;
@@ -35,8 +66,10 @@ export class FluidParticleSystem {
   private readonly geometry: THREE.BufferGeometry;
 
   private readonly ribbonPos: Float32Array;
-  private readonly ribbonCol: Float32Array;
+  private readonly ribbonUv: Float32Array;
+  private readonly ribbonLife: Float32Array;
   private readonly ribbonGeo: THREE.BufferGeometry;
+  private readonly ribbonMat: THREE.ShaderMaterial;
 
   private readonly vortexGroup = new THREE.Group();
   private readonly vortexMeshes = new Map<number, THREE.Group>();
@@ -79,23 +112,30 @@ export class FluidParticleSystem {
     points.frustumCulled = false;
     scene.add(points);
 
-    // Painted current glowing ribbons
+    // Painted current tapered 3D ribbons with animated directional flow GLSL
     this.ribbonPos = new Float32Array(MAX_RIBBON_VERTS * 3);
-    this.ribbonCol = new Float32Array(MAX_RIBBON_VERTS * 3);
+    this.ribbonUv = new Float32Array(MAX_RIBBON_VERTS * 2);
+    this.ribbonLife = new Float32Array(MAX_RIBBON_VERTS * 2);
     this.ribbonGeo = new THREE.BufferGeometry();
     this.ribbonGeo.setAttribute('position', new THREE.BufferAttribute(this.ribbonPos, 3));
-    this.ribbonGeo.setAttribute('color', new THREE.BufferAttribute(this.ribbonCol, 3));
+    this.ribbonGeo.setAttribute('aUv', new THREE.BufferAttribute(this.ribbonUv, 2));
+    this.ribbonGeo.setAttribute('aLife', new THREE.BufferAttribute(this.ribbonLife, 2));
     this.ribbonGeo.setDrawRange(0, 0);
 
-    const ribbonMat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
+    this.ribbonMat = new THREE.ShaderMaterial({
+      vertexShader: RIBBON_VERTEX,
+      fragmentShader: RIBBON_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uCoreColor: { value: new THREE.Color('#E6FFF9') },
+        uEdgeColor: { value: new THREE.Color('#00F5D4') },
+      },
       transparent: true,
-      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const ribbonMesh = new THREE.Mesh(this.ribbonGeo, ribbonMat);
+    const ribbonMesh = new THREE.Mesh(this.ribbonGeo, this.ribbonMat);
     ribbonMesh.frustumCulled = false;
     scene.add(ribbonMesh);
 
@@ -211,11 +251,17 @@ export class FluidParticleSystem {
     (this.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.getAttribute('aSize') as THREE.BufferAttribute).needsUpdate = true;
 
-    // 2. Rebuild painted current ribbons
+    // 2. Rebuild tapered 3D painted current ribbons with directional flow UVs
+    this.ribbonMat.uniforms.uTime.value = t;
+    (this.ribbonMat.uniforms.uEdgeColor.value as THREE.Color).lerp(
+      new THREE.Color(engine.biomePalette.primary),
+      Math.min(1, dt * 4)
+    );
     let vertIdx = 0;
     for (let rIdx = 0; rIdx < engine.field.ribbons.length; rIdx++) {
       const ribbon = engine.field.ribbons[rIdx];
       const pts = ribbon.points;
+      let along = 0;
       for (let i = 0; i < pts.length - 1; i++) {
         if (vertIdx + 6 > MAX_RIBBON_VERTS) break;
         const p0 = pts[i];
@@ -225,12 +271,44 @@ export class FluidParticleSystem {
         const len = Math.hypot(dx, dz);
         if (len < 0.001) continue;
 
+        const along0 = along;
+        const along1 = along + len;
+        along = along1;
+
         const life0 = Math.max(0, 1 - p0.age / p0.maxAge);
         const life1 = Math.max(0, 1 - p1.age / p1.maxAge);
-        const w0 = 0.28 * life0 * (0.5 + p0.strength * 0.7);
-        const w1 = 0.28 * life1 * (0.5 + p1.strength * 0.7);
+        const t0 = i / Math.max(1, pts.length - 1);
+        const t1 = (i + 1) / Math.max(1, pts.length - 1);
+        const taper0 = Math.sin(Math.min(1, Math.max(0.06, t0)) * Math.PI);
+        const taper1 = Math.sin(Math.min(1, Math.max(0.06, t1)) * Math.PI);
+        const w0 = (0.14 + 0.42 * taper0) * life0 * (0.55 + p0.strength * 0.65);
+        const w1 = (0.14 + 0.42 * taper1) * life1 * (0.55 + p1.strength * 0.65);
         const nx = -dz / len;
         const nz = dx / len;
+
+        const y0 = 0.14 + taper0 * 0.12;
+        const y1 = 0.14 + taper1 * 0.12;
+
+        const writeV = (
+          vx: number,
+          vy: number,
+          vz: number,
+          uAlong: number,
+          vAcross: number,
+          life: number,
+          strength: number
+        ) => {
+          const o3 = vertIdx * 3;
+          const o2 = vertIdx * 2;
+          this.ribbonPos[o3] = vx;
+          this.ribbonPos[o3 + 1] = vy;
+          this.ribbonPos[o3 + 2] = vz;
+          this.ribbonUv[o2] = uAlong;
+          this.ribbonUv[o2 + 1] = vAcross;
+          this.ribbonLife[o2] = life;
+          this.ribbonLife[o2 + 1] = strength;
+          vertIdx++;
+        };
 
         const ax = p0.x + nx * w0;
         const az = p0.z + nz * w0;
@@ -241,37 +319,19 @@ export class FluidParticleSystem {
         const ex = p1.x - nx * w1;
         const ez = p1.z - nz * w1;
 
-        const y = 0.14;
-        const r0 = 0.05 * life0;
-        const g0 = 0.92 * life0;
-        const b0 = 0.85 * life0;
-        const r1 = 0.05 * life1;
-        const g1 = 0.92 * life1;
-        const b1 = 0.85 * life1;
+        writeV(ax, y0, az, along0, 0, life0, p0.strength);
+        writeV(bx, y0, bz, along0, 1, life0, p0.strength);
+        writeV(cx, y1, cz, along1, 0, life1, p1.strength);
 
-        const writeV = (vx: number, vz: number, cr: number, cg: number, cb: number) => {
-          const o = vertIdx * 3;
-          this.ribbonPos[o] = vx;
-          this.ribbonPos[o + 1] = y;
-          this.ribbonPos[o + 2] = vz;
-          this.ribbonCol[o] = cr;
-          this.ribbonCol[o + 1] = cg;
-          this.ribbonCol[o + 2] = cb;
-          vertIdx++;
-        };
-
-        writeV(ax, az, r0, g0, b0);
-        writeV(bx, bz, r0, g0, b0);
-        writeV(cx, cz, r1, g1, b1);
-
-        writeV(bx, bz, r0, g0, b0);
-        writeV(ex, ez, r1, g1, b1);
-        writeV(cx, cz, r1, g1, b1);
+        writeV(bx, y0, bz, along0, 1, life0, p0.strength);
+        writeV(ex, y1, ez, along1, 1, life1, p1.strength);
+        writeV(cx, y1, cz, along1, 0, life1, p1.strength);
       }
     }
     this.ribbonGeo.setDrawRange(0, vertIdx);
     (this.ribbonGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.ribbonGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    (this.ribbonGeo.getAttribute('aUv') as THREE.BufferAttribute).needsUpdate = true;
+    (this.ribbonGeo.getAttribute('aLife') as THREE.BufferAttribute).needsUpdate = true;
 
     // 3. Sync Vortex & Counter-Current visuals
     const liveVortexIds = new Set<number>();
@@ -313,5 +373,11 @@ export class FluidParticleSystem {
         this.counterMeshes.delete(id);
       }
     }
+  }
+
+  dispose(): void {
+    this.geometry.dispose();
+    this.ribbonGeo.dispose();
+    this.ribbonMat.dispose();
   }
 }
