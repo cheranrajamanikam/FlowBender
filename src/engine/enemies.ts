@@ -289,6 +289,7 @@ export function stepEnemies(ctx: EnemyAIContext, dt: number): void {
       } else if (e.kind === 'railgun_drone') {
         e.chargeTimer = e.chargeDuration;
         e.chargeTarget = { x: 0, z: 0 };
+        ctx.audio.playRailgunCharge(e.x);
       }
     }
   }
@@ -311,7 +312,8 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
       if (boss.armorPlatesIntact) {
         boss.armorPlatesIntact[0] = false;
       }
-      ctx.audio.playBossPhase();
+      ctx.audio.playArmorShatter(boss.x);
+      ctx.audio.playBossPhase(boss.x);
       ctx.emitShockwave(boss.x, boss.z, 10, '#00F5D4', 0.35);
       ctx.emitShockwave(boss.x, boss.z, 6.2, '#FFFDF5', 0.22);
       ctx.emitShards(boss.x, boss.z, '#00F5D4', 28, 14, 1.35);
@@ -367,7 +369,8 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
       if (boss.armorPlatesIntact) {
         boss.armorPlatesIntact[0] = false;
       }
-      ctx.audio.playBossPhase();
+      ctx.audio.playArmorShatter(boss.x);
+      ctx.audio.playBossPhase(boss.x);
       ctx.emitShockwave(boss.x, boss.z, 11, '#A855F7', 0.38);
       ctx.emitShockwave(boss.x, boss.z, 7.0, '#F59E0B', 0.24);
       ctx.emitShards(boss.x, boss.z, '#A855F7', 30, 15, 1.4);
@@ -415,7 +418,8 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
       boss.armorPlatesIntact[0] = false;
       boss.armorPlatesIntact[2] = false;
     }
-    ctx.audio.playBossPhase();
+    ctx.audio.playArmorShatter(boss.x);
+    ctx.audio.playBossPhase(boss.x);
     ctx.emitShockwave(boss.x, boss.z, 12, '#FF3B5C', 0.4);
     ctx.emitShockwave(boss.x, boss.z, 7.5, '#FFE066', 0.25);
     ctx.emitShards(boss.x, boss.z, '#FFE066', 32, 16, 1.45);
@@ -431,7 +435,8 @@ function stepBoss(ctx: EnemyAIContext, boss: Enemy, dt: number): void {
     if (boss.armorPlatesIntact) {
       boss.armorPlatesIntact = [false, false, false, false];
     }
-    ctx.audio.playBossPhase();
+    ctx.audio.playArmorShatter(boss.x);
+    ctx.audio.playBossPhase(boss.x);
     ctx.emitShockwave(boss.x, boss.z, 14, '#FFE066', 0.48);
     ctx.emitShockwave(boss.x, boss.z, 9.0, '#FFFDF5', 0.3);
     ctx.emitShards(boss.x, boss.z, '#FFE066', 44, 18, 1.6);

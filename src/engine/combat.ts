@@ -140,7 +140,7 @@ export function checkEnemyProjectileCollision(
     proj.x = enemy.x + nx * (enemy.radius + proj.radius + 0.12);
     proj.z = enemy.z + nz * (enemy.radius + proj.radius + 0.12);
     proj.hitIds.push(enemy.id);
-    ctx.audio.playShieldBlock();
+    ctx.audio.playShieldBlock(proj.x);
     ctx.emitSparks(proj.x, proj.z, '#94A3B8', 8, 9);
     ctx.emitPopup(enemy.x, enemy.z, 'BLOCKED — 2× CURVE', '#94A3B8', 0.85);
     return 'blocked';
@@ -166,7 +166,7 @@ export function checkEnemyProjectileCollision(
   }
 
   const killed = enemy.hp <= 0;
-  ctx.audio.playEnemyHit(killed, whiteHot);
+  ctx.audio.playEnemyHit(killed, whiteHot, enemy.x);
 
   if (killed) {
     const scoreGain = Math.round(
@@ -239,7 +239,7 @@ export function checkEnemyProjectileCollision(
 
 function triggerBendFeedback(ctx: CombatContext, proj: Projectile): void {
   const color = getBendColor(proj.bends);
-  ctx.audio.playDeflect(proj.bends);
+  ctx.audio.playDeflect(proj.bends, proj.x);
   ctx.registerCombo(proj.bends);
   ctx.onBendAchieved(proj.bends, proj);
 

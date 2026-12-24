@@ -423,7 +423,7 @@ export class GameEngine {
   }
 
   private onVortexSpawned(x: number, z: number): void {
-    this.audio.playVortexSpawn();
+    this.audio.playVortexSpawn(x);
     this.emitShockwave(x, z, 4.8, '#A855F7', 0.22);
     this.perimeterFlash = Math.max(this.perimeterFlash, 0.35);
     this.perimeterFlashColor = '#A855F7';
@@ -684,9 +684,9 @@ export class GameEngine {
     const dt = Math.min(Math.max(rawDt, 0), 0.05);
     this.time += dt;
 
-    // Decay brush audio smoothly
+    // Decay brush audio smoothly with stereo X panning
     this.brushSpeedSmooth *= Math.exp(-8 * dt);
-    this.audio.updateBrushWhoosh(this.brushSpeedSmooth);
+    this.audio.updateBrushWhoosh(this.brushSpeedSmooth, this.cursorWorldX);
 
     // Trauma, chromatic pulse, zoom punch & perimeter flash always animate smoothly
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
@@ -806,7 +806,7 @@ export class GameEngine {
             intensity: enemy.bossKind ? 1.3 : whiteHot ? 1.0 : 0.7,
           };
           if (enemy.bossKind) {
-            this.audio.playBossShatter();
+            this.audio.playBossShatter(enemy.x);
             this.trauma = 1.0;
             this.hitStopTimer = 0.08;
             this.triggerSlowMo(0.45, 0.22);
