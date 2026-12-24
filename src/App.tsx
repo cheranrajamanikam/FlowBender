@@ -78,6 +78,8 @@ export default function App() {
             onTogglePause={() => engine.togglePause()}
             onRestart={() => engine.restart()}
             onTriggerPulse={() => engine.triggerPulse()}
+            onUiHover={() => engine.audio.playUiHover()}
+            onUiClick={() => engine.audio.playUiClick()}
           />
           <TutorialOverlay step={snapshot.tutorialStep} />
         </>
