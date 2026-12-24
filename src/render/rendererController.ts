@@ -2,6 +2,7 @@ import { GameEngine } from '../engine/gameEngine';
 import { Vec2 } from '../engine/types';
 import { ArenaRenderer } from './arenaRenderer';
 import { DestructionShardSystem } from './destructionShards';
+import { DiegeticCoreRing } from './diegeticCoreRing';
 import { DynamicLightPool } from './dynamicLights';
 import { EffectsRenderer, ScreenPopup } from './effectsRenderer';
 import { EntityRenderer } from './entityRenderer';
@@ -13,6 +14,7 @@ export class RendererController {
   private readonly arena: ArenaRenderer;
   private readonly particles: FluidParticleSystem;
   private readonly shards: DestructionShardSystem;
+  private readonly coreRing: DiegeticCoreRing;
   private readonly lightPool: DynamicLightPool;
   private readonly entities: EntityRenderer;
   private readonly effects: EffectsRenderer;
@@ -26,6 +28,7 @@ export class RendererController {
     this.arena = new ArenaRenderer(this.sceneManager.scene);
     this.particles = new FluidParticleSystem(this.sceneManager.scene);
     this.shards = new DestructionShardSystem(this.sceneManager.scene);
+    this.coreRing = new DiegeticCoreRing(this.sceneManager.scene);
     this.lightPool = new DynamicLightPool(this.sceneManager.scene);
     this.entities = new EntityRenderer(this.sceneManager.scene);
     this.effects = new EffectsRenderer(this.sceneManager.scene);
@@ -51,6 +54,7 @@ export class RendererController {
     this.arena.update(dt, engine);
     this.particles.update(dt, engine);
     this.shards.update(dt, engine);
+    this.coreRing.update(dt, engine);
     this.lightPool.update(dt, engine);
     this.entities.update(dt, engine);
     this.effects.update(engine);
@@ -67,6 +71,7 @@ export class RendererController {
     this.arena.dispose();
     this.particles.dispose();
     this.shards.dispose();
+    this.coreRing.dispose();
     this.lightPool.dispose();
     this.sceneManager.dispose();
   }
