@@ -185,6 +185,15 @@ export interface SparkEvent {
   size: number;
 }
 
+export interface ShardBurstEvent {
+  x: number;
+  z: number;
+  color: string;
+  count: number;
+  speed: number;
+  scale: number;
+}
+
 export interface FloatingPopup {
   id: number;
   x: number;

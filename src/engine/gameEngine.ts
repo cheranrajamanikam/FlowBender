@@ -20,6 +20,7 @@ import {
   Projectile,
   ProjectileKind,
   SaveData,
+  ShardBurstEvent,
   ShockwaveEvent,
   SparkEvent,
   TutorialStep,
@@ -128,6 +129,7 @@ export class GameEngine {
   projectiles: Projectile[] = [];
   shockwaves: ShockwaveEvent[] = [];
   sparks: SparkEvent[] = [];
+  shardEvents: ShardBurstEvent[] = [];
   popups: FloatingPopup[] = [];
 
   shields = 3;
@@ -257,6 +259,7 @@ export class GameEngine {
     this.projectiles = [];
     this.shockwaves = [];
     this.sparks = [];
+    this.shardEvents = [];
     this.popups = [];
     this.tutorialStep = 'none';
     this.biome = 'obsidian_reef';
@@ -303,6 +306,7 @@ export class GameEngine {
     this.projectiles = [];
     this.shockwaves = [];
     this.sparks = [];
+    this.shardEvents = [];
     this.popups = [];
     this.shields = cfg.maxShields;
     this.maxShields = cfg.maxShields;
@@ -542,6 +546,13 @@ export class GameEngine {
     }
   }
 
+  emitShards(x: number, z: number, color: string, count = 12, speed = 10, scale = 1): void {
+    this.shardEvents.push({ x, z, color, count, speed, scale });
+    if (this.shardEvents.length > 24) {
+      this.shardEvents.shift();
+    }
+  }
+
   emitPopup(x: number, z: number, text: string, color: string, scale = 1): void {
     this.popups.push({
       id: this.nextEffectId++,
@@ -754,6 +765,7 @@ export class GameEngine {
         },
         emitShockwave: (x, z, r, c, w) => this.emitShockwave(x, z, r, c, w),
         emitSparks: (x, z, c, n, s) => this.emitSparks(x, z, c, n, s),
+        emitShards: (x, z, c, n, s, sc) => this.emitShards(x, z, c, n, s, sc),
         emitPopup: (x, z, t, c, s) => this.emitPopup(x, z, t, c, s),
         spawnProjectile: (kind, x, z, vx, vz, friendly, bends) =>
           this.spawnProjectile(kind, x, z, vx, vz, friendly, bends),

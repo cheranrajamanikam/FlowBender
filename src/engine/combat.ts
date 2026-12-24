@@ -25,6 +25,14 @@ export interface CombatContext {
   onHitStop: (seconds: number, trauma: number) => void;
   emitShockwave: (x: number, z: number, maxRadius: number, color: string, lineWidth?: number) => void;
   emitSparks: (x: number, z: number, color: string, count: number, speed?: number) => void;
+  emitShards: (
+    x: number,
+    z: number,
+    color: string,
+    count?: number,
+    speed?: number,
+    scale?: number
+  ) => void;
   emitPopup: (x: number, z: number, text: string, color: string, scale?: number) => void;
   spawnProjectile: (
     kind: ProjectileKind,
@@ -155,6 +163,14 @@ export function checkEnemyProjectileCollision(
       enemy.scoreValue * getBendScoreMultiplier(proj.bends) * ctx.scoreMult
     );
     ctx.addScore(scoreGain);
+    ctx.emitShards(
+      enemy.x,
+      enemy.z,
+      color,
+      enemy.bossKind ? 38 : whiteHot ? 18 : 12,
+      enemy.bossKind ? 14 : 9,
+      enemy.bossKind ? 1.55 : 1.0
+    );
     ctx.emitPopup(
       enemy.x,
       enemy.z,
@@ -195,6 +211,9 @@ export function checkEnemyProjectileCollision(
   } else {
     const hitPts = Math.round(60 * getBendScoreMultiplier(proj.bends) * ctx.scoreMult);
     ctx.addScore(hitPts);
+    if (enemy.bossKind) {
+      ctx.emitShards(proj.x, proj.z, color, 6, 8, 0.85);
+    }
     ctx.emitPopup(enemy.x, enemy.z, `${damage} DMG`, color, whiteHot ? 1.25 : 0.9);
   }
 
