@@ -17,6 +17,7 @@ import {
   GameMode,
   GamePhase,
   HudSnapshot,
+  LightFlashEvent,
   Projectile,
   ProjectileKind,
   SaveData,
@@ -130,6 +131,7 @@ export class GameEngine {
   shockwaves: ShockwaveEvent[] = [];
   sparks: SparkEvent[] = [];
   shardEvents: ShardBurstEvent[] = [];
+  lightFlashes: LightFlashEvent[] = [];
   popups: FloatingPopup[] = [];
 
   shields = 3;
@@ -260,6 +262,7 @@ export class GameEngine {
     this.shockwaves = [];
     this.sparks = [];
     this.shardEvents = [];
+    this.lightFlashes = [];
     this.popups = [];
     this.tutorialStep = 'none';
     this.biome = 'obsidian_reef';
@@ -307,6 +310,7 @@ export class GameEngine {
     this.shockwaves = [];
     this.sparks = [];
     this.shardEvents = [];
+    this.lightFlashes = [];
     this.popups = [];
     this.shields = cfg.maxShields;
     this.maxShields = cfg.maxShields;
@@ -435,6 +439,7 @@ export class GameEngine {
     this.perimeterFlash = 0.7;
     this.perimeterFlashColor = '#00F5D4';
     this.emitShockwave(0, 0, 8.6, '#00F5D4', 0.3);
+    this.emitLightFlash(0, 0, '#00F5D4', 28, 0.38);
 
     // Deflect close-range hostile projectiles immediately
     for (let i = 0; i < this.projectiles.length; i++) {
@@ -550,6 +555,13 @@ export class GameEngine {
     this.shardEvents.push({ x, z, color, count, speed, scale });
     if (this.shardEvents.length > 24) {
       this.shardEvents.shift();
+    }
+  }
+
+  emitLightFlash(x: number, z: number, color: string, intensity = 24, duration = 0.32): void {
+    this.lightFlashes.push({ x, z, color, intensity, duration });
+    if (this.lightFlashes.length > 12) {
+      this.lightFlashes.shift();
     }
   }
 
@@ -766,6 +778,7 @@ export class GameEngine {
         emitShockwave: (x, z, r, c, w) => this.emitShockwave(x, z, r, c, w),
         emitSparks: (x, z, c, n, s) => this.emitSparks(x, z, c, n, s),
         emitShards: (x, z, c, n, s, sc) => this.emitShards(x, z, c, n, s, sc),
+        emitLightFlash: (x, z, c, i, d) => this.emitLightFlash(x, z, c, i, d),
         emitPopup: (x, z, t, c, s) => this.emitPopup(x, z, t, c, s),
         spawnProjectile: (kind, x, z, vx, vz, friendly, bends) =>
           this.spawnProjectile(kind, x, z, vx, vz, friendly, bends),

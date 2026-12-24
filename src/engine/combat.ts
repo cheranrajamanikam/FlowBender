@@ -33,6 +33,13 @@ export interface CombatContext {
     speed?: number,
     scale?: number
   ) => void;
+  emitLightFlash: (
+    x: number,
+    z: number,
+    color: string,
+    intensity?: number,
+    duration?: number
+  ) => void;
   emitPopup: (x: number, z: number, text: string, color: string, scale?: number) => void;
   spawnProjectile: (
     kind: ProjectileKind,
@@ -151,8 +158,10 @@ export function checkEnemyProjectileCollision(
   if (whiteHot) {
     ctx.onHitStop(0.038, 0.55);
     ctx.emitShockwave(enemy.x, enemy.z, 5.2, '#FFE066', 0.28);
+    ctx.emitLightFlash(enemy.x, enemy.z, '#FFE066', 36, 0.42);
   } else {
     ctx.emitShockwave(enemy.x, enemy.z, 2.4, color, 0.16);
+    ctx.emitLightFlash(enemy.x, enemy.z, color, 18, 0.24);
   }
 
   const killed = enemy.hp <= 0;
@@ -184,6 +193,13 @@ export function checkEnemyProjectileCollision(
       enemy.bossKind ? 12 : 4.2,
       color,
       enemy.bossKind ? 0.45 : 0.24
+    );
+    ctx.emitLightFlash(
+      enemy.x,
+      enemy.z,
+      color,
+      enemy.bossKind ? 48 : 26,
+      enemy.bossKind ? 0.65 : 0.34
     );
     ctx.onEnemyKilled(enemy, whiteHot);
 

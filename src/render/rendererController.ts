@@ -2,6 +2,7 @@ import { GameEngine } from '../engine/gameEngine';
 import { Vec2 } from '../engine/types';
 import { ArenaRenderer } from './arenaRenderer';
 import { DestructionShardSystem } from './destructionShards';
+import { DynamicLightPool } from './dynamicLights';
 import { EffectsRenderer, ScreenPopup } from './effectsRenderer';
 import { EntityRenderer } from './entityRenderer';
 import { FluidParticleSystem } from './fluidParticles';
@@ -12,6 +13,7 @@ export class RendererController {
   private readonly arena: ArenaRenderer;
   private readonly particles: FluidParticleSystem;
   private readonly shards: DestructionShardSystem;
+  private readonly lightPool: DynamicLightPool;
   private readonly entities: EntityRenderer;
   private readonly effects: EffectsRenderer;
   private width: number;
@@ -24,6 +26,7 @@ export class RendererController {
     this.arena = new ArenaRenderer(this.sceneManager.scene);
     this.particles = new FluidParticleSystem(this.sceneManager.scene);
     this.shards = new DestructionShardSystem(this.sceneManager.scene);
+    this.lightPool = new DynamicLightPool(this.sceneManager.scene);
     this.entities = new EntityRenderer(this.sceneManager.scene);
     this.effects = new EffectsRenderer(this.sceneManager.scene);
   }
@@ -47,6 +50,7 @@ export class RendererController {
     this.arena.update(dt, engine);
     this.particles.update(dt, engine);
     this.shards.update(dt, engine);
+    this.lightPool.update(dt, engine);
     this.entities.update(dt, engine);
     this.effects.update(engine);
     this.sceneManager.render();
@@ -62,6 +66,7 @@ export class RendererController {
     this.arena.dispose();
     this.particles.dispose();
     this.shards.dispose();
+    this.lightPool.dispose();
     this.sceneManager.dispose();
   }
 }

@@ -194,6 +194,14 @@ export interface ShardBurstEvent {
   scale: number;
 }
 
+export interface LightFlashEvent {
+  x: number;
+  z: number;
+  color: string;
+  intensity: number;
+  duration: number;
+}
+
 export interface FloatingPopup {
   id: number;
   x: number;
