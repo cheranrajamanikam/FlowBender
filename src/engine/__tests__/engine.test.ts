@@ -8,9 +8,10 @@ import {
   promoteProjectileBend,
 } from '../combat';
 import { createEnemyFromSpawn } from '../enemies';
-import { GameEngine } from '../gameEngine';
+import { GameEngine, QUALITY_PRESETS } from '../gameEngine';
 import { generateEndlessWave, getBiomeForEndlessWave, LEVELS } from '../levels';
-import { Projectile } from '../types';
+import { packVectorFieldToRGBA } from '../../render/fieldTexture';
+import { GRID_H, GRID_W, Projectile } from '../types';
 import { VectorField } from '../vectorField';
 
 function makeMockProjectile(overrides: Partial<Projectile> = {}): Projectile {
@@ -205,5 +206,92 @@ describe('Levels & GameEngine progression', () => {
     expect(engine.phase).toBe('victory');
     expect(engine.earnedStars).toBe(3);
     expect(engine.save.unlockedLevel).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('V2 Upgrade: Field DataTexture, Quality Tiers, Adaptive Audio & Boss Armor', () => {
+  it('packs 72x42 VectorField into RGBA bytes with velocity, energy, and vortex alpha', () => {
+    const field = new VectorField();
+    const zeroBuf = packVectorFieldToRGBA(field);
+    expect(zeroBuf.length).toBe(GRID_W * GRID_H * 4);
+    const centerIdx = (Math.floor(GRID_H / 2) * GRID_W + Math.floor(GRID_W / 2)) * 4;
+    expect(zeroBuf[centerIdx]).toBe(128);
+    expect(zeroBuf[centerIdx + 1]).toBe(128);
+    expect(zeroBuf[centerIdx + 2]).toBe(0);
+    expect(zeroBuf[centerIdx + 3]).toBe(0);
+
+    field.paintStroke(-4, 0, 4, 0, 1.2, 0.1);
+    const strokeBuf = packVectorFieldToRGBA(field);
+    expect(strokeBuf[centerIdx]).toBeGreaterThan(140);
+    expect(strokeBuf[centerIdx + 2]).toBeGreaterThan(30);
+
+    field.spawnVortex(0, 0, 1, 2.5);
+    field.step(0.05);
+    const vortexBuf = packVectorFieldToRGBA(field);
+    const ringIdx = (Math.floor(GRID_H / 2) * GRID_W + Math.floor(GRID_W / 2) + 4) * 4;
+    expect(vortexBuf[ringIdx + 3]).toBeGreaterThan(0);
+  });
+
+  it('defines Ultra/Balanced/Eco presets and persists UserSettings changes', () => {
+    expect(QUALITY_PRESETS.ultra.emberCount).toBe(4500);
+    expect(QUALITY_PRESETS.balanced.emberCount).toBe(2800);
+    expect(QUALITY_PRESETS.eco.emberCount).toBe(1200);
+    expect(QUALITY_PRESETS.ultra.dprCap).toBe(2);
+    expect(QUALITY_PRESETS.balanced.dprCap).toBe(1.5);
+    expect(QUALITY_PRESETS.eco.dprCap).toBe(1.0);
+    expect(QUALITY_PRESETS.eco.chromaticEnabled).toBe(false);
+
+    const engine = new GameEngine();
+    engine.updateSettings({
+      quality: 'eco',
+      reducedMotion: true,
+      highContrast: true,
+      sfxEnabled: false,
+      musicEnabled: false,
+    });
+    const snap = engine.getSnapshot();
+    expect(snap.settings.quality).toBe('eco');
+    expect(snap.settings.reducedMotion).toBe(true);
+    expect(snap.settings.highContrast).toBe(true);
+    expect(engine.audio.isSfxEnabled()).toBe(false);
+    expect(engine.audio.isMusicEnabled()).toBe(false);
+  });
+
+  it('escalates adaptive 112 BPM music from calm to combat to intense on combos and bosses', () => {
+    const engine = new GameEngine();
+    engine.update(0.05);
+    expect(engine.audio.getMusicState()).toBe('calm');
+
+    engine.startLevel(1);
+    engine.update(0.05);
+    expect(engine.audio.getMusicState()).toBe('combat');
+
+    engine.comboMultiplier = 4;
+    engine.update(0.05);
+    expect(engine.audio.getMusicState()).toBe('intense');
+
+    engine.startLevel(4); // Prism Warden boss
+    engine.update(0.05);
+    expect(engine.audio.getMusicState()).toBe('intense');
+
+    engine.startTitle();
+    engine.update(0.05);
+    expect(engine.audio.getMusicState()).toBe('calm');
+  });
+
+  it('detaches boss armor plates and triggers slow-motion on Prism Warden phase break', () => {
+    const engine = new GameEngine();
+    engine.startLevel(4);
+    const boss = engine.enemies.find((e) => e.bossKind === 'prism_warden');
+    expect(boss).toBeDefined();
+    expect(boss!.armorPlatesIntact).toEqual([true, true, true]);
+
+    boss!.hp = Math.floor(boss!.maxHp * 0.45);
+    engine.update(0.05);
+
+    expect(boss!.phase).toBe(2);
+    expect(boss!.armorPlatesIntact![0]).toBe(false);
+    expect(engine.timeScale).toBeLessThan(0.5);
+    expect(engine.shardEvents.length).toBeGreaterThan(0);
   });
 });
