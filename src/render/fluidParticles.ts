@@ -3,27 +3,34 @@ import { GameEngine } from '../engine/gameEngine';
 import { ARENA_HALF_H, ARENA_HALF_W } from '../engine/types';
 import { createVortexAccretionMaterial } from './vortexShader';
 
-const EMBER_COUNT = 3600;
+const MAX_EMBERS = 4500;
 const MAX_RIBBON_VERTS = 4096;
 
-const EMBER_VERTEX = `
-attribute float aSize;
+const SPARK_VERTEX = `
+attribute vec3 aColor;
+varying vec2 vUv;
 varying vec3 vColor;
 void main() {
-  vColor = color;
-  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = aSize * (280.0 / -mvPosition.z);
-  gl_Position = projectionMatrix * mvPosition;
+  vUv = uv;
+  vColor = aColor;
+  vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
 }
 `;
 
-const EMBER_FRAGMENT = `
+const SPARK_FRAGMENT = `
+varying vec2 vUv;
 varying vec3 vColor;
 void main() {
-  float d = length(gl_PointCoord - vec2(0.5));
-  if (d > 0.5) discard;
-  float alpha = pow(1.0 - d * 2.0, 1.8);
-  gl_FragColor = vec4(vColor, alpha * 0.9);
+  vec2 centered = vUv * 2.0 - 1.0;
+  float rx = abs(centered.x);
+  float ry = abs(centered.y);
+  // Crisp tapered diamond spark streak
+  float shape = max(0.0, 1.0 - rx) * pow(max(0.0, 1.0 - ry), 1.6);
+  float core = exp(-rx * rx * 6.0 - ry * ry * 14.0);
+  float alpha = shape * 0.65 + core * 0.95;
+  if (alpha < 0.02) discard;
+  gl_FragColor = vec4(vColor * (1.0 + core * 0.55), alpha * 0.92);
 }
 `;
 
@@ -59,12 +66,17 @@ void main() {
 `;
 
 export class FluidParticleSystem {
-  private readonly positions: Float32Array;
-  private readonly colors: Float32Array;
-  private readonly sizes: Float32Array;
+  private readonly posX: Float32Array;
+  private readonly posZ: Float32Array;
   private readonly velX: Float32Array;
   private readonly velZ: Float32Array;
-  private readonly geometry: THREE.BufferGeometry;
+  private readonly emberColors: Float32Array;
+  private readonly colorAttr: THREE.InstancedBufferAttribute;
+  private readonly sparkMesh: THREE.InstancedMesh;
+  private readonly sparkGeo: THREE.PlaneGeometry;
+  private readonly sparkMat: THREE.ShaderMaterial;
+  private readonly dummy = new THREE.Object3D();
+  private activeEmbers = 3600;
 
   private readonly ribbonPos: Float32Array;
   private readonly ribbonUv: Float32Array;
@@ -79,39 +91,38 @@ export class FluidParticleSystem {
   private readonly sampleOut = { vx: 0, vz: 0, energy: 0, vortex: 0 };
 
   constructor(scene: THREE.Scene) {
-    this.positions = new Float32Array(EMBER_COUNT * 3);
-    this.colors = new Float32Array(EMBER_COUNT * 3);
-    this.sizes = new Float32Array(EMBER_COUNT);
-    this.velX = new Float32Array(EMBER_COUNT);
-    this.velZ = new Float32Array(EMBER_COUNT);
+    this.posX = new Float32Array(MAX_EMBERS);
+    this.posZ = new Float32Array(MAX_EMBERS);
+    this.velX = new Float32Array(MAX_EMBERS);
+    this.velZ = new Float32Array(MAX_EMBERS);
+    this.emberColors = new Float32Array(MAX_EMBERS * 3);
 
-    for (let i = 0; i < EMBER_COUNT; i++) {
-      this.positions[i * 3] = (Math.random() - 0.5) * ARENA_HALF_W * 1.98;
-      this.positions[i * 3 + 1] = 0.08 + Math.random() * 0.36;
-      this.positions[i * 3 + 2] = (Math.random() - 0.5) * ARENA_HALF_H * 1.98;
-      this.sizes[i] = 0.22 + Math.random() * 0.24;
-      this.colors[i * 3] = 0.11;
-      this.colors[i * 3 + 1] = 0.17;
-      this.colors[i * 3 + 2] = 0.36;
+    for (let i = 0; i < MAX_EMBERS; i++) {
+      this.posX[i] = (Math.random() - 0.5) * ARENA_HALF_W * 1.98;
+      this.posZ[i] = (Math.random() - 0.5) * ARENA_HALF_H * 1.98;
+      this.emberColors[i * 3] = 0.09;
+      this.emberColors[i * 3 + 1] = 0.15;
+      this.emberColors[i * 3 + 2] = 0.32;
     }
 
-    this.geometry = new THREE.BufferGeometry();
-    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
-    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
-    this.geometry.setAttribute('aSize', new THREE.BufferAttribute(this.sizes, 1));
+    this.sparkGeo = new THREE.PlaneGeometry(0.28, 0.09);
+    this.sparkGeo.rotateX(-Math.PI / 2);
+    this.colorAttr = new THREE.InstancedBufferAttribute(this.emberColors, 3);
+    this.sparkGeo.setAttribute('aColor', this.colorAttr);
 
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: EMBER_VERTEX,
-      fragmentShader: EMBER_FRAGMENT,
+    this.sparkMat = new THREE.ShaderMaterial({
+      vertexShader: SPARK_VERTEX,
+      fragmentShader: SPARK_FRAGMENT,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      vertexColors: true,
+      side: THREE.DoubleSide,
     });
 
-    const points = new THREE.Points(this.geometry, mat);
-    points.frustumCulled = false;
-    scene.add(points);
+    this.sparkMesh = new THREE.InstancedMesh(this.sparkGeo, this.sparkMat, MAX_EMBERS);
+    this.sparkMesh.count = this.activeEmbers;
+    this.sparkMesh.frustumCulled = false;
+    scene.add(this.sparkMesh);
 
     // Painted current tapered 3D ribbons with animated directional flow GLSL
     this.ribbonPos = new Float32Array(MAX_RIBBON_VERTS * 3);
@@ -212,54 +223,66 @@ export class FluidParticleSystem {
     const t = engine.time;
     const damp = Math.exp(-3.2 * dt);
 
-    // 1. Advect all 3,600 embers along live vector field
-    for (let i = 0; i < EMBER_COUNT; i++) {
-      const idx = i * 3;
-      let x = this.positions[idx];
-      let z = this.positions[idx + 2];
+    // 1. Advect velocity-stretched instanced GPU sparks along live vector field
+    for (let i = 0; i < this.activeEmbers; i++) {
+      let x = this.posX[i];
+      let z = this.posZ[i];
 
       engine.field.sample(x, z, this.sampleOut);
       const ambientX = Math.sin(z * 0.25 + t * 0.4 + i * 0.01) * 0.55;
       const ambientZ = Math.cos(x * 0.22 - t * 0.35 + i * 0.01) * 0.45;
 
-      this.velX[i] = this.velX[i] * damp + (this.sampleOut.vx * 0.85 + ambientX) * dt * 3.6;
-      this.velZ[i] = this.velZ[i] * damp + (this.sampleOut.vz * 0.85 + ambientZ) * dt * 3.6;
+      const vx = this.velX[i] * damp + (this.sampleOut.vx * 0.88 + ambientX) * dt * 3.6;
+      const vz = this.velZ[i] * damp + (this.sampleOut.vz * 0.88 + ambientZ) * dt * 3.6;
+      this.velX[i] = vx;
+      this.velZ[i] = vz;
 
-      x += this.velX[i] * dt;
-      z += this.velZ[i] * dt;
+      x += vx * dt;
+      z += vz * dt;
 
       if (x > ARENA_HALF_W) x -= ARENA_HALF_W * 2;
       else if (x < -ARENA_HALF_W) x += ARENA_HALF_W * 2;
       if (z > ARENA_HALF_H) z -= ARENA_HALF_H * 2;
       else if (z < -ARENA_HALF_H) z += ARENA_HALF_H * 2;
 
-      this.positions[idx] = x;
-      this.positions[idx + 1] = 0.09 + Math.min(1.1, this.sampleOut.energy * 0.035);
-      this.positions[idx + 2] = z;
+      this.posX[i] = x;
+      this.posZ[i] = z;
 
+      const speed = Math.hypot(vx, vz);
       const energyNorm = Math.min(1, this.sampleOut.energy / 16);
       const vortexNorm = Math.min(1, this.sampleOut.vortex);
 
-      // Deep indigo at rest -> Electric turquoise in jetstreams -> Violet in vortices -> White-gold at peak
-      let r = 0.11 + energyNorm * 0.02 + vortexNorm * 0.65;
-      let g = 0.17 + energyNorm * 0.82 - vortexNorm * 0.2;
-      let b = 0.38 + energyNorm * 0.48 + vortexNorm * 0.58;
-      if (energyNorm > 0.78) {
-        const hot = (energyNorm - 0.78) / 0.22;
-        r += hot * 0.88;
-        g += hot * 0.25;
-        b -= hot * 0.25;
+      // Velocity-stretched spark alignment along flow direction
+      const angle = Math.atan2(vz, vx);
+      const stretch = 1.0 + Math.min(4.2, speed * 0.26);
+      const width = 0.85 + energyNorm * 0.75 + vortexNorm * 0.45;
+      const y = 0.09 + Math.min(1.05, this.sampleOut.energy * 0.036);
+
+      this.dummy.position.set(x, y, z);
+      this.dummy.rotation.set(0, -angle, 0);
+      this.dummy.scale.set(stretch, 1, width);
+      this.dummy.updateMatrix();
+      this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
+
+      // Deep indigo -> electric turquoise -> ultraviolet -> white-hot gold ramp
+      let r = 0.09 + energyNorm * 0.04 + vortexNorm * 0.68;
+      let g = 0.15 + energyNorm * 0.82 - vortexNorm * 0.22;
+      let b = 0.34 + energyNorm * 0.52 + vortexNorm * 0.62;
+      if (energyNorm > 0.72) {
+        const hot = (energyNorm - 0.72) / 0.28;
+        r += hot * 0.92;
+        g += hot * 0.32;
+        b -= hot * 0.18;
       }
 
-      this.colors[idx] = Math.min(1.2, r);
-      this.colors[idx + 1] = Math.min(1.2, Math.max(0.08, g));
-      this.colors[idx + 2] = Math.min(1.2, Math.max(0.15, b));
-      this.sizes[i] = 0.2 + energyNorm * 0.32 + vortexNorm * 0.2;
+      const ci = i * 3;
+      this.emberColors[ci] = Math.min(1.4, r);
+      this.emberColors[ci + 1] = Math.min(1.4, Math.max(0.08, g));
+      this.emberColors[ci + 2] = Math.min(1.4, Math.max(0.14, b));
     }
 
-    (this.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
-    (this.geometry.getAttribute('aSize') as THREE.BufferAttribute).needsUpdate = true;
+    this.sparkMesh.instanceMatrix.needsUpdate = true;
+    this.colorAttr.needsUpdate = true;
 
     // 2. Rebuild tapered 3D painted current ribbons with directional flow UVs
     this.ribbonMat.uniforms.uTime.value = t;
@@ -398,12 +421,18 @@ export class FluidParticleSystem {
     }
   }
 
+  setEmberCount(count: number): void {
+    this.activeEmbers = Math.max(400, Math.min(MAX_EMBERS, Math.floor(count)));
+    this.sparkMesh.count = this.activeEmbers;
+  }
+
   dispose(): void {
     this.vortexMeshes.forEach((e) => this.disposeSwirlVisual(e));
     this.vortexMeshes.clear();
     this.counterMeshes.forEach((e) => this.disposeSwirlVisual(e));
     this.counterMeshes.clear();
-    this.geometry.dispose();
+    this.sparkGeo.dispose();
+    this.sparkMat.dispose();
     this.ribbonGeo.dispose();
     this.ribbonMat.dispose();
   }
