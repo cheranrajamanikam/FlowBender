@@ -182,18 +182,23 @@ describe('Levels & GameEngine progression', () => {
     expect(engine.phase).toBe('playing');
     expect(engine.tutorialStep).toBe('drag');
 
-    // Clear all 3 waves of Level 1
+    // Clear all 3 waves of Level 1 (update clamps dt to 0.05s per tick)
+    const advance = (secs: number) => {
+      const steps = Math.ceil(secs / 0.05);
+      for (let i = 0; i < steps; i++) engine.update(0.05);
+    };
+
     engine.enemies = [];
-    engine.update(0.8);
+    advance(0.8);
     expect(engine.waveIndex).toBe(1);
     expect(engine.tutorialStep).toBe('swirl');
 
     engine.enemies = [];
-    engine.update(0.8);
+    advance(0.8);
     expect(engine.waveIndex).toBe(2);
 
     engine.enemies = [];
-    engine.update(0.8);
+    advance(0.8);
     expect(engine.phase).toBe('victory');
     expect(engine.earnedStars).toBe(3);
     expect(engine.save.unlockedLevel).toBeGreaterThanOrEqual(2);
