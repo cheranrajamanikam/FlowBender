@@ -149,6 +149,8 @@ export class GameEngine {
   perimeterFlash = 0;
   perimeterFlashColor = '#00F5D4';
   hitStopTimer = 0;
+  chromaticPulse = 0;
+  zoomPunch = 0;
   lastFloorImpact = { x: 0, z: 0, age: 99, intensity: 0 };
   time = 0;
   tutorialStep: TutorialStep = 'none';
@@ -565,6 +567,14 @@ export class GameEngine {
     }
   }
 
+  triggerChromaticPulse(strength = 1.0): void {
+    this.chromaticPulse = Math.max(this.chromaticPulse, Math.min(1.5, strength));
+  }
+
+  triggerZoomPunch(strength = 1.0): void {
+    this.zoomPunch = Math.max(this.zoomPunch, Math.min(1.4, strength));
+  }
+
   emitPopup(x: number, z: number, text: string, color: string, scale = 1): void {
     this.popups.push({
       id: this.nextEffectId++,
@@ -666,9 +676,11 @@ export class GameEngine {
     this.brushSpeedSmooth *= Math.exp(-8 * dt);
     this.audio.updateBrushWhoosh(this.brushSpeedSmooth);
 
-    // Trauma & perimeter flash always animate smoothly
+    // Trauma, chromatic pulse, zoom punch & perimeter flash always animate smoothly
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     this.perimeterFlash = Math.max(0, this.perimeterFlash - dt * 2.2);
+    this.chromaticPulse = Math.max(0, this.chromaticPulse - dt * (1 / 0.12));
+    this.zoomPunch = Math.max(0, this.zoomPunch - dt * 5.2);
     this.lastFloorImpact.age = Math.min(99, this.lastFloorImpact.age + dt);
 
     // Animate shockwaves, sparks & popups even during hit-stop
@@ -745,6 +757,8 @@ export class GameEngine {
           if (bends >= 3) {
             this.perimeterFlash = 0.85;
             this.perimeterFlashColor = '#FFE066';
+            this.triggerChromaticPulse(0.75);
+            this.triggerZoomPunch(0.65);
           }
           if (this.tutorialStep === 'drag' && bends >= 1) {
             this.tutorialStep = 'none';
@@ -765,15 +779,25 @@ export class GameEngine {
             this.hitStopTimer = 0.08;
             this.perimeterFlash = 1.0;
             this.perimeterFlashColor = '#FFE066';
+            this.triggerChromaticPulse(1.25);
+            this.triggerZoomPunch(1.1);
             this.emitSparks(enemy.x, enemy.z, '#FFE066', 48, 22);
           } else {
             this.trauma = Math.min(1, this.trauma + (whiteHot ? 0.36 : 0.16));
+            if (whiteHot) {
+              this.triggerChromaticPulse(0.9);
+              this.triggerZoomPunch(0.8);
+            }
           }
           this.emitSnapshot();
         },
         onHitStop: (secs, tr) => {
           this.hitStopTimer = Math.max(this.hitStopTimer, secs);
           this.trauma = Math.min(1, this.trauma + tr);
+          if (secs >= 0.038) {
+            this.triggerChromaticPulse(0.85);
+            this.triggerZoomPunch(0.7);
+          }
         },
         emitShockwave: (x, z, r, c, w) => this.emitShockwave(x, z, r, c, w),
         emitSparks: (x, z, c, n, s) => this.emitSparks(x, z, c, n, s),

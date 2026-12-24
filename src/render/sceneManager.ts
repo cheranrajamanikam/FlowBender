@@ -3,7 +3,9 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { BiomePalette } from '../engine/types';
+import { createPostFxPass } from './postFxPass';
 import { createStudioEnvironment } from './studioEnvironment';
 
 export function isWebGLAvailable(): boolean {
@@ -25,6 +27,7 @@ export class SceneManager {
   readonly renderer: THREE.WebGLRenderer;
   readonly composer: EffectComposer;
   readonly bloomPass: UnrealBloomPass;
+  readonly postFxPass: ShaderPass;
   readonly centerLight: THREE.PointLight;
   readonly rimLightA: THREE.DirectionalLight;
   readonly rimLightB: THREE.DirectionalLight;
@@ -75,6 +78,8 @@ export class SceneManager {
       0.3
     );
     this.composer.addPass(this.bloomPass);
+    this.postFxPass = createPostFxPass();
+    this.composer.addPass(this.postFxPass);
     this.composer.addPass(new OutputPass());
 
     // Studio-grade bioluminescent lighting
@@ -111,7 +116,7 @@ export class SceneManager {
     this.parallaxTargetZ = Math.max(-1, Math.min(1, nz));
   }
 
-  updateCamera(dt: number, trauma: number): void {
+  updateCamera(dt: number, trauma: number, zoomPunch = 0): void {
     const damp = Math.min(1, dt * 4.5);
     this.parallaxX += (this.parallaxTargetX - this.parallaxX) * damp;
     this.parallaxZ += (this.parallaxTargetZ - this.parallaxZ) * damp;
@@ -125,8 +130,8 @@ export class SceneManager {
 
     this.camera.position.set(
       this.baseCamPos.x + this.parallaxX * 1.15 + shakeX,
-      this.baseCamPos.y + shakeY,
-      this.baseCamPos.z + this.parallaxZ * 0.72 + shakeZ
+      this.baseCamPos.y + shakeY - zoomPunch * 1.35,
+      this.baseCamPos.z + this.parallaxZ * 0.72 + shakeZ - zoomPunch * 0.65
     );
     this.camera.lookAt(
       this.lookTarget.x + this.parallaxX * 0.45,
@@ -134,6 +139,10 @@ export class SceneManager {
       this.lookTarget.z + this.parallaxZ * 0.35
     );
     this.camera.rotation.z += shakeRoll;
+  }
+
+  setAberration(amount: number): void {
+    this.postFxPass.uniforms.uAberration.value = amount;
   }
 
   resize(width: number, height: number): void {

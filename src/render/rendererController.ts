@@ -46,7 +46,8 @@ export class RendererController {
 
   render(dt: number, engine: GameEngine): ScreenPopup[] {
     this.sceneManager.applyBiomePalette(engine.biomePalette, dt);
-    this.sceneManager.updateCamera(dt, engine.trauma);
+    this.sceneManager.updateCamera(dt, engine.trauma, engine.zoomPunch);
+    this.sceneManager.setAberration(engine.chromaticPulse * 0.014);
     this.arena.update(dt, engine);
     this.particles.update(dt, engine);
     this.shards.update(dt, engine);
