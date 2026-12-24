@@ -97,8 +97,6 @@ export default function App() {
           onHome={() => engine.startTitle()}
           onSelectDifficulty={(d) => engine.setDifficulty(d)}
           onUpdateSettings={(patch) => engine.updateSettings(patch)}
-          onUiHover={() => engine.audio.playUiHover()}
-          onUiClick={() => engine.audio.playUiClick()}
         />
       )}
 
