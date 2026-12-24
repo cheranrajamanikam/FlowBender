@@ -1,6 +1,9 @@
 import { ARENA_HALF_W } from './types';
 
 const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+const DORIAN_BASS = [65.41, 65.41, 77.78, 65.41, 87.31, 77.78, 98.0, 73.42];
+const DORIAN_ARP = [261.63, 311.13, 392.0, 440.0, 523.25, 392.0, 349.23, 293.66];
+const STEP_SECONDS_112BPM = 60 / 112 / 4; // 16th note at 112 BPM (~0.1339s)
 
 export type MusicIntensity = 'calm' | 'combat' | 'intense';
 
@@ -27,6 +30,10 @@ export class AudioEngine {
   private ambientActive = false;
   private musicIntensity: MusicIntensity = 'calm';
   private musicStep = 0;
+  private musicAccum = 0;
+  private combatMix = 0;
+  private intenseMix = 0;
+  private shimmerBuffer: AudioBuffer | null = null;
 
   isMuted(): boolean {
     return this.muted;
@@ -130,6 +137,7 @@ export class AudioEngine {
 
       this.initBrushNoise();
       this.initAmbientBed();
+      this.initShimmerBuffer();
     }
 
     if (this.ctx.state === 'suspended') {
@@ -209,6 +217,119 @@ export class AudioEngine {
     osc1.start();
     osc2.start();
     lfo.start();
+  }
+
+  private initShimmerBuffer(): void {
+    if (!this.ctx) return;
+    const len = Math.floor(this.ctx.sampleRate * 0.08);
+    this.shimmerBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = this.shimmerBuffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+  }
+
+  /**
+   * Adaptive 112 BPM C-Dorian procedural synth sequencer.
+   * Escalates seamlessly: calm pad -> combat bass pulse -> intense arpeggio + shimmer.
+   */
+  stepMusic(dt: number, targetIntensity: MusicIntensity): void {
+    this.musicIntensity = targetIntensity;
+    const rate = Math.min(1, dt * 2.4);
+    const targetCombat = targetIntensity === 'calm' ? 0 : 1;
+    const targetIntense = targetIntensity === 'intense' ? 1 : 0;
+    this.combatMix += (targetCombat - this.combatMix) * rate;
+    this.intenseMix += (targetIntense - this.intenseMix) * rate;
+
+    this.musicAccum += dt;
+    while (this.musicAccum >= STEP_SECONDS_112BPM) {
+      this.musicAccum -= STEP_SECONDS_112BPM;
+      this.triggerMusicStep(this.musicStep);
+      this.musicStep = (this.musicStep + 1) % 16;
+    }
+  }
+
+  private triggerMusicStep(step: number): void {
+    if (!this.ctx || !this.musicGain || !this.unlocked || this.muted || !this.musicEnabled) return;
+    const now = this.ctx.currentTime;
+
+    // Calm warm pad swell on beat 1 of bar
+    if (step === 0) {
+      [130.81, 196.0, 293.66].forEach((freq) => {
+        if (!this.ctx || !this.musicGain) return;
+        const osc = this.ctx.createOscillator();
+        const flt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        flt.type = 'lowpass';
+        flt.frequency.value = 420 + this.intenseMix * 520;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.032, now + 0.35);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.05);
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(this.musicGain);
+        osc.start(now);
+        osc.stop(now + 2.1);
+      });
+    }
+
+    // Muted syncopated bass pulse during active combat (8th notes)
+    if (this.combatMix > 0.05 && step % 2 === 0) {
+      const bassIdx = (step / 2) % DORIAN_BASS.length;
+      const accent = step % 4 === 0 ? 1.0 : 0.65;
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = DORIAN_BASS[bassIdx];
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(260 + this.intenseMix * 280, now);
+      flt.frequency.exponentialRampToValueAtTime(110, now + 0.19);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.068 * accent * this.combatMix, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.musicGain);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    }
+
+    // Shimmering 16th-note crystalline arpeggio + high shimmer ticks at 4x+ combo or Boss
+    if (this.intenseMix > 0.05) {
+      const arpFreq = DORIAN_ARP[step % DORIAN_ARP.length] * (step >= 8 ? 2 : 1);
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const pan = this.ctx.createStereoPanner();
+      osc.type = 'sine';
+      osc.frequency.value = arpFreq;
+      pan.pan.value = Math.sin(step * 0.9) * 0.5;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.036 * this.intenseMix, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(g);
+      g.connect(pan);
+      pan.connect(this.musicGain);
+      if (this.delaySendGain) pan.connect(this.delaySendGain);
+      osc.start(now);
+      osc.stop(now + 0.18);
+
+      if (this.shimmerBuffer && step % 2 === 1) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.shimmerBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 5400;
+        const gHat = this.ctx.createGain();
+        gHat.gain.value = 0.022 * this.intenseMix;
+        src.connect(hp);
+        hp.connect(gHat);
+        gHat.connect(this.musicGain);
+        src.start(now);
+      }
+    }
   }
 
   updateBrushWhoosh(speed: number, worldX = 0): void {

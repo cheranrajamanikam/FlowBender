@@ -695,6 +695,16 @@ export class GameEngine {
     this.zoomPunch = Math.max(0, this.zoomPunch - dt * 5.2);
     this.lastFloorImpact.age = Math.min(99, this.lastFloorImpact.age + dt);
 
+    // Adaptive 112 BPM music escalation
+    const hasBoss = this.enemies.some((e) => Boolean(e.bossKind));
+    const musicTarget =
+      this.phase === 'playing'
+        ? this.comboMultiplier >= 4 || hasBoss
+          ? 'intense'
+          : 'combat'
+        : 'calm';
+    this.audio.stepMusic(dt, musicTarget);
+
     // Animate shockwaves, sparks & popups even during hit-stop
     this.stepEffects(dt);
 
